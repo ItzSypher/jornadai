@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796302610148,
+      "tag": "0000_moura_journey",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796302903520,
+      "tag": "0001_public_normative_rules",
+      "breakpoints": true
+    }
+  ]
+}

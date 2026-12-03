@@ -28,3 +28,10 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Journey planner architecture
+- Keep journey math, compliance checks, public forms, PDF generation and administration in separate modules, so legal changes do not alter time arithmetic.
+- Compute in integer clock minutes and handle overnight shifts and cyclic weekly rests; salary and reduced night-hour calculations require a separate validated implementation.
+- Require server-validated consent before privileged insertion of public simulation leads; never expose private simulations to anonymous clients.
+- Authorize administration through the protected user_roles table on every server operation; new accounts never receive admin privileges automatically.
+- Collective agreements are documentary records, not automatically matched or approved from CNAE alone; public results retain legal-validation pending status.
