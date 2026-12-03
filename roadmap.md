@@ -5,5 +5,5 @@
 - [x] Painel protegido, histórico, convenções, regras e usuários; histórico, regras e PDF testados com administrador temporário.
 - [x] Verificação desktop/celular e fluxo completo, sem erros de execução.
 - [x] WhatsApp comercial — configurado conforme número informado, com código do Brasil.
-- [ ] Primeiro administrador — aguarda e-mail e criação/confirmação da conta.
+- [ ] Primeiro administrador — e-mail recebido; aguarda criação/confirmação da conta para atribuir permissão.
 - [ ] Publicação pública.
