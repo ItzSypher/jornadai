@@ -6,4 +6,4 @@
 - [x] Verificação desktop/celular e fluxo completo, sem erros de execução.
 - [x] WhatsApp comercial — configurado conforme número informado, com código do Brasil.
 - [ ] Primeiro administrador — e-mail recebido; aguarda criação/confirmação da conta para atribuir permissão.
-- [ ] Publicação pública.
+- [x] Publicação solicitada em https://jornada-compasso-perfeito.lovable.app; disponibilidade depende da conclusão da implantação.
