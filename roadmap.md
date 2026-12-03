@@ -1,9 +1,9 @@
 # Planejador Moura
-- [ ] Assistente público em etapas e cálculo editável.
-- [ ] Motor matemático e conferência jurídica separados, com testes.
-- [ ] Relatório PDF e consentimento para registro de clientes.
-- [ ] Painel protegido, histórico, convenções, regras e usuários.
-- [ ] Verificação desktop/celular e fluxo completo.
-- [ ] WhatsApp comercial — aguarda número.
-- [ ] Primeiro administrador — aguarda e-mail.
+- [x] Assistente público em etapas e cálculo editável.
+- [x] Motor matemático e conferência jurídica separados, com 16 testes aprovados.
+- [x] Relatório PDF e consentimento para registro de clientes, verificados ponta a ponta.
+- [x] Painel protegido, histórico, convenções, regras e usuários; histórico, regras e PDF testados com administrador temporário.
+- [x] Verificação desktop/celular e fluxo completo, sem erros de execução.
+- [x] WhatsApp comercial — configurado conforme número informado, com código do Brasil.
+- [ ] Primeiro administrador — aguarda e-mail e criação/confirmação da conta.
 - [ ] Publicação pública.

@@ -82,15 +82,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Moura — Planejador de Jornada" },
-      { name: "description", content: "Planejamento de jornada 5x2 com a Moura Assessoria Empresarial." },
+      {
+        name: "description",
+        content: "Planejamento de jornada 5x2 com a Moura Assessoria Empresarial.",
+      },
       { name: "author", content: "Moura Assessoria Empresarial" },
       { property: "og:title", content: "Moura — Planejador de Jornada" },
-      { property: "og:description", content: "Simule sua escala de trabalho com clareza e segurança." },
+      {
+        property: "og:description",
+        content: "Simule sua escala de trabalho com clareza e segurança.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap",
+      },
       {
         rel: "stylesheet",
         href: appCss,

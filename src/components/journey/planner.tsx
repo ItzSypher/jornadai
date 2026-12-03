@@ -1,43 +1,1003 @@
-import {useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
-import {useServerFn} from '@tanstack/react-start';
-import {Building2,Clock3,UserRound,CalendarDays,FileCheck2,ArrowRight,ArrowLeft,Check,Info,ShieldCheck,LockKeyhole,RotateCcw,Download,TriangleAlert,MessageCircle,ChevronDown,Plus} from 'lucide-react';
-import {Button} from '@/components/ui/button';
-import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
-import {Header,Footer,Field,Choice} from './shared';
-import {initialPlanner,days,shortDays,type Planner} from '@/lib/journey/model';
-import {generateSchedule,calculate,duration,shift} from '@/lib/journey/calculator';
-import {checkCompliance,legalSources,disclaimer} from '@/lib/journey/compliance';
-import {publicParameters,publicRules,saveSimulation} from '@/lib/journey/functions';
-import {downloadReport} from '@/lib/journey/report';
-const steps=[{title:'Sua empresa',sub:'Informações da empresa',icon:Building2},{title:'Funcionamento',sub:'Dias e horários de operação',icon:Clock3},{title:'Funcionário',sub:'Dados e carga contratual',icon:UserRound},{title:'Escala 5x2',sub:'Jornada, intervalos e folgas',icon:CalendarDays},{title:'Resultado',sub:'Sua simulação e relatório',icon:FileCheck2}];
-const states=['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
-export function PlannerApp(){
- const [p,setP]=useState<Planner>({...initialPlanner}); const [step,setStep]=useState(0);const [furthest,setFurthest]=useState(0);const [customBusiness,setCustomBusiness]=useState(false);const [leadOpen,setLeadOpen]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [consent,setConsent]=useState(false);const [success,setSuccess]=useState('');const [lead,setLead]=useState({name:'',company:'',email:'',phone:''});
- const save=useServerFn(saveSimulation);
- const parameters=useQuery({queryKey:['parameters'],queryFn:()=>publicParameters(),staleTime:60000});
- const ruleQuery=useQuery({queryKey:['public-rules'],queryFn:()=>publicRules(),staleTime:60000});
- const factor=Number(parameters.data?.monthly_factor??5);const rows=p.rows.length?p.rows:generateSchedule(p);const result=calculate(rows,p.hours,factor);const compliance=checkCompliance({...p,rows},ruleQuery.data??[]);
- function update<K extends keyof Planner>(key:K,value:Planner[K]){setP(old=>({...old,[key]:value}));setSuccess('');}
- const text=(key:keyof Planner,label:string,placeholder='',type='text',full=false)=><Field label={label} full={full}><input type={type} placeholder={placeholder} value={String(p[key])} onChange={e=>update(key,e.target.value as never)}/></Field>;
- function next(){setError('');if(step===3){const generated=generateSchedule(p);if(!calculate(generated,p.hours).valid){setError('Ajuste o início do intervalo para que ele esteja dentro da jornada.');return;}update('rows',generated);}setStep(s=>Math.min(4,s+1));setFurthest(s=>Math.max(s,step+1));}
- function openLead(){setLead({name:p.responsible,company:p.company,email:p.email,phone:p.phone});setError('');setConsent(false);setLeadOpen(true);}
- async function report(e:React.FormEvent){e.preventDefault();setBusy(true);setError('');try{const planner={...p,rows,company:lead.company,responsible:lead.name,email:lead.email,phone:lead.phone};const record=await save({data:{planner,...lead,consent:consent as true,report:true}});await downloadReport(planner,record.id,record.created_at,factor,record.result.compliance);setLeadOpen(false);setSuccess(`Relatório gerado. Simulação ${record.id.slice(0,8).toUpperCase()}.`);}catch(e){setError(e instanceof Error?e.message:'Não foi possível gerar o relatório.');}finally{setBusy(false);}}
- const current=steps[step];const Icon=current?.icon??Building2;
- return <><Header/><main className="page-wrap"><div className="flex flex-wrap items-end justify-between gap-5 pb-7 pt-9"><div><div className="mb-3 flex items-center gap-2 text-[10px] font-semibold text-muted-foreground"><span className="h-1.5 w-1.5 rounded-full bg-gold"/> PLANEJAMENTO INTELIGENTE · ESCALA 5×2</div><h1 className="headline">Planejador de jornada <span className="text-muted-foreground">5×2</span></h1><p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">Uma jornada bem planejada começa com as informações certas.</p></div><div className="flex items-center gap-3 pb-1"><ShieldCheck size={15} className="text-success"/><span className="text-[11px] text-muted-foreground">Simulação gratuita e segura</span></div></div>
- <div className="mb-7 border-b border-border"/>
- <div className="workspace"><aside className="w-full"><nav className="step-nav" aria-label="Etapas da simulação">{steps.map((s,i)=><Button key={s.title} variant="step" className={`step-item ${step===i?'active':''} ${step>i?'completed':''}`} aria-label={`Etapa ${i+1}: ${s.title}`} aria-current={step===i?'step':undefined} disabled={i>furthest} onClick={()=>{setStep(i);setError('')}}><span className="step-number">{step>i?<Check size={15}/>:String(i+1).padStart(2,'0')}</span><span className="step-copy"><strong className="block text-xs font-semibold">{s.title}</strong><span className="mt-1 block text-[10px] font-normal text-muted-foreground">{s.sub}</span></span></Button>)}</nav><div className="side-note mt-7 border-t border-border px-3 pt-5"><div className="flex items-center gap-2 text-[11px] font-semibold"><LockKeyhole size={13} className="text-muted-foreground"/> Privacidade em primeiro lugar</div><p className="mt-2 text-[10px] leading-5 text-muted-foreground">Os dados de contato só são enviados à Moura com sua autorização, ao gerar o relatório.</p></div></aside>
- <section className="form-panel"><div className="panel-head"><div className="mb-5 flex items-center justify-between"><span className="text-[10px] font-medium text-muted-foreground">ETAPA {String(step+1).padStart(2,'0')} DE 05</span><div className="progress-track"><div className="progress-fill" data-step={step}/></div></div><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-md border border-border bg-secondary"><Icon size={20}/></span><h2 className="text-lg font-bold">{step===0?'Vamos conhecer sua empresa':step===1?'Como sua empresa funciona?':step===2?'Quem faz parte da jornada?':step===3?'Configure sua escala 5×2':'Sua proposta de jornada'}</h2></div><p className="mt-3 text-xs leading-5 text-muted-foreground">{step===0?'Preencha os dados abaixo para personalizar sua simulação.':step===1?'Informe os dias e horários de funcionamento da empresa.':step===2?'Defina a carga horária prevista no contrato de trabalho.':step===3?'Escolha as folgas e o intervalo para calcular o horário de saída.':'Confira os horários e as pendências antes de aplicar a escala.'}</p></div>
- <div className="panel-body">{step===0&&<><div className="fields">{text('company','Nome da empresa','Ex.: Nome da sua empresa','text',true)}{text('cnpj','CNPJ','00.000.000/0000-00')}{text('cnae','CNAE principal','Ex.: 4711-3/02')}{text('city','Município','Sua cidade')}<Field label="Estado"><select value={p.state} onChange={e=>update('state',e.target.value)}><option value="">Selecione o estado</option>{states.map(s=><option key={s}>{s}</option>)}</select></Field>{text('activity','Atividade econômica','Ex.: Comércio varejista','text',true)}<div className="full mt-1 border-t border-border pt-5"><h3 className="flex items-center gap-2 text-xs font-semibold"><UserRound size={14} className="text-muted-foreground"/> Dados do responsável</h3></div>{text('responsible','Nome do responsável','Seu nome completo','text',true)}{text('email','E-mail','voce@empresa.com.br','email')}{text('phone','Telefone / WhatsApp','(00) 00000-0000','tel')}</div><div className="info-note mt-6"><Info size={16} className="mt-0.5 shrink-0"/><p>Essas informações personalizam seu relatório. Você pode avançar sem preencher os dados da empresa.</p></div></>}
- {step===1&&<><div className="fields"><Field label="Dias de funcionamento" full><select value={customBusiness?'custom':p.businessDays.length===5?'week':p.businessDays.length===6?'sat':'all'} onChange={e=>{setCustomBusiness(e.target.value==='custom');if(e.target.value!=='custom')update('businessDays',Array.from({length:e.target.value==='week'?5:e.target.value==='sat'?6:7},(_,i)=>i))}}><option value="week">Segunda a sexta</option><option value="sat">Segunda a sábado</option><option value="all">Segunda a domingo / todos os dias</option><option value="custom">Personalizado</option></select></Field>{customBusiness&&<div className="full flex flex-wrap gap-4">{shortDays.map((d,i)=><Choice key={d} label={d} checked={p.businessDays.includes(i)} onChange={v=>update('businessDays',v?[...p.businessDays,i]:p.businessDays.filter(day=>day!==i))}/>)}</div>}<Field label="Abertura"><input type="time" value={p.opening} onChange={e=>{update('opening',e.target.value);update('dailyBusiness',p.dailyBusiness.map(d=>({...d,open:e.target.value})))}}/></Field><Field label="Fechamento"><input type="time" value={p.closing} onChange={e=>{update('closing',e.target.value);update('dailyBusiness',p.dailyBusiness.map(d=>({...d,close:e.target.value})))}}/></Field></div><div className="mt-6 space-y-5"><Choice label="A empresa funciona no horário de almoço" checked={p.lunchOpen} onChange={v=>update('lunchOpen',v)}/><Choice label="O atendimento precisa ser mantido durante todo o expediente" checked={p.continuous} onChange={v=>update('continuous',v)}/><Choice label="É necessária cobertura por mais de um funcionário" checked={p.coverage} onChange={v=>update('coverage',v)}/></div><details className="mt-7"><summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold"><Plus size={14}/> Horários diferentes por dia <ChevronDown size={13}/></summary><div className="mt-4 space-y-3">{p.dailyBusiness.filter(b=>p.businessDays.includes(b.day)).map(b=><div key={b.day} className="flex items-center gap-3"><span className="w-12 text-xs">{shortDays[b.day]}</span><Field label="Abertura"><input type="time" value={b.open} onChange={e=>update('dailyBusiness',p.dailyBusiness.map(d=>d.day===b.day?{...d,open:e.target.value}:d))}/></Field><Field label="Fechamento"><input type="time" value={b.close} onChange={e=>update('dailyBusiness',p.dailyBusiness.map(d=>d.day===b.day?{...d,close:e.target.value}:d))}/></Field></div>)}</div></details></>}
- {step===2&&<div className="fields">{text('employee','Nome do funcionário','Nome completo','text',true)}{text('role','Cargo / função','Ex.: Assistente administrativo')}{text('admission','Data de admissão','','date')}{text('salary','Salário bruto mensal (R$)','Ex.: 2.500,00')}<Field label="Regime de contratação"><select value={p.regime} onChange={e=>update('regime',e.target.value)}><option>CLT</option><option>Aprendiz</option><option>Estágio</option><option>Outro</option></select></Field><Field label="Carga horária contratual" full><div className="flex flex-wrap gap-2">{[40,42,44].map(h=><Button key={h} variant={p.hours===h?'ink':'outline'} onClick={()=>update('hours',h)}>{h}h semanais</Button>)}<input className="!w-24" aria-label="Outra carga horária semanal" type="number" min="1" max="80" step="0.1" value={p.hours} onChange={e=>update('hours',Number(e.target.value))}/></div></Field>{text('workCity','Município de trabalho','Cidade de trabalho')}{text('category','Categoria profissional','Ex.: Comerciários')}{text('employees','Quantidade de funcionários','Ex.: 10','number')}{text('employerUnion','Sindicato patronal','Se conhecido')}{text('workerUnion','Sindicato profissional','Se conhecido')}</div>}
- {step===3&&<><div className="fields"><Field label="Distribuição das folgas" full><select value={p.restMode} onChange={e=>{update('restMode',e.target.value);update('restDays',e.target.value==='weekend'?[5,6]:e.target.value==='sunmon'?[0,6]:[2,6])}}><option value="weekend">Sábado e domingo</option><option value="sunmon">Domingo e segunda-feira</option><option value="sunother">Domingo e outro dia</option><option value="consecutive">Duas folgas consecutivas personalizadas</option><option value="alternating">Folgas alternadas (sujeitas a validação)</option></select></Field>{!['weekend','sunmon'].includes(p.restMode)&&<><Field label="Primeira folga"><select value={p.restDays[0]} onChange={e=>{const d=Number(e.target.value);update('restDays',p.restMode==='consecutive'?[d,(d+1)%7]:[d,p.restDays[1]??6])}}>{days.filter((_,i)=>p.restMode==='consecutive'||i!==p.restDays[1]).map(d=><option key={d} value={days.indexOf(d)}>{d}</option>)}</select></Field><Field label="Segunda folga"><select disabled={p.restMode==='consecutive'||p.restMode==='sunother'} value={p.restDays[1]} onChange={e=>update('restDays',[p.restDays[0]??0,Number(e.target.value)])}>{days.filter((_,i)=>i!==p.restDays[0]).map(d=><option key={d} value={days.indexOf(d)}>{d}</option>)}</select></Field></>}<Field label="Início da jornada"><input type="time" value={p.start} onChange={e=>update('start',e.target.value)}/></Field><Field label="Intervalo não trabalhado"><select value={[30,60,90,120].includes(p.breakMinutes)?p.breakMinutes:'custom'} onChange={e=>update('breakMinutes',e.target.value==='custom'?45:Number(e.target.value))}><option value="30">30 minutos</option><option value="60">1 hora</option><option value="90">1 hora e 30 minutos</option><option value="120">2 horas</option><option value="custom">Personalizado</option></select></Field>{![30,60,90,120].includes(p.breakMinutes)&&<Field label="Intervalo em minutos"><input type="number" min="0" max="240" value={p.breakMinutes} onChange={e=>update('breakMinutes',Number(e.target.value))}/></Field>}<Field label="Início do intervalo"><input type="time" value={p.breakStart} onChange={e=>update('breakStart',e.target.value)}/></Field><Field label="Saída calculada"><input readOnly value={generateSchedule(p).find(r=>!r.off)?.end??'—'}/></Field></div><div className="info-note mt-6"><Info size={16} className="shrink-0"/><p>O intervalo não integra as horas trabalhadas. Jornadas acima de 8h e intervalos reduzidos exigem conferência dos documentos aplicáveis.</p></div></>}
- {step===4&&<><div className="metrics"><div className="metric"><span className="text-[10px] text-muted-foreground">Contratual / semana</span><strong>{p.hours}h</strong></div><div className="metric"><span className="text-[10px] text-muted-foreground">Calculada / semana</span><strong>{duration(result.total)}</strong></div><div className="metric"><span className="text-[10px] text-muted-foreground">Média / dia</span><strong>{duration(result.average)}</strong></div></div><div className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-muted-foreground"><span>Mensal estimado: <b className="text-foreground">{duration(result.monthly)}</b> (fator {factor})</span><span>{duration(result.difference)} {result.difference<0?'excedentes':'faltantes'}</span></div><div className="overflow-x-auto"><table className="schedule-table"><thead><tr><th>Dia</th><th>Entrada</th><th>Intervalo</th><th>Retorno</th><th>Saída</th><th>Efetiva</th></tr></thead><tbody>{rows.map(r=><tr key={r.day}><td>{shortDays[r.day]}</td>{r.off?<td colSpan={5} className="text-muted-foreground">Folga</td>:<><td>{r.start}</td><td>{r.breakMinutes}min</td><td>{shift(r).returnTime}</td><td>{r.end}{shift(r).end>=1440&&<small> +1 dia</small>}</td><td className="font-semibold">{duration(shift(r).worked)}</td></>}</tr>)}</tbody></table></div><details className="my-5"><summary className="cursor-pointer text-xs font-semibold">Ajustar horários por dia</summary><div className="mt-4 space-y-5">{rows.filter(r=>!r.off).map(r=><div key={r.day}><h3 className="mb-2 text-xs font-semibold">{days[r.day]}</h3><div className="grid grid-cols-2 gap-3">{(['start','end','breakStart'] as const).map((key,i)=><Field key={key} label={['Entrada','Saída','Início do intervalo'][i]??key}><input type="time" value={r[key]} onChange={e=>update('rows',rows.map(d=>d.day===r.day?{...d,[key]:e.target.value}:d))}/></Field>)}<Field label="Intervalo (min)"><input type="number" min="0" max="240" value={r.breakMinutes} onChange={e=>update('rows',rows.map(d=>d.day===r.day?{...d,breakMinutes:Number(e.target.value)}:d))}/></Field></div><div className="mt-2"><Choice label="Trabalho em feriado nesta simulação" checked={r.holiday} onChange={v=>update('rows',rows.map(d=>d.day===r.day?{...d,holiday:v}:d))}/></div></div>)}</div></details>
- <div className={compliance.status==='red'?'alert-danger':'alert-warning'}><div className="mb-2 flex items-center gap-2 font-semibold"><TriangleAlert size={16}/>{compliance.status==='red'?'Incompatibilidade ou risco identificado':'Conferência documental e sindical pendente'}</div><p>{compliance.warnings[0]}</p></div>{(ruleQuery.isError||parameters.isError)&&<div className="alert-danger mt-3">Não foi possível carregar todos os parâmetros da Moura. A conferência está incompleta.</div>}<details className="mt-5" open={compliance.status==='red'}><summary className="cursor-pointer text-xs font-semibold">Alertas e análise de descanso ({compliance.risks.length+compliance.warnings.length})</summary><p className="my-3 text-xs text-muted-foreground">Menor descanso: {duration(result.minRest)} · Maior repouso: {duration(result.maxRest)}</p><ul className="space-y-2 text-[11px] leading-5">{compliance.risks.map(w=><li key={w} className="text-destructive">• {w}</li>)}{compliance.warnings.slice(1).map(w=><li key={w} className="text-muted-foreground">• {w}</li>)}</ul></details><details className="mt-5"><summary className="cursor-pointer text-xs font-semibold">Fundamentação e limites da simulação</summary><div className="mt-3 space-y-3 text-[11px] leading-5 text-muted-foreground">{legalSources.map(s=><p key={s.reference}><a href={s.url} target="_blank" rel="noreferrer" className="underline">{s.reference}</a><br/>Referência registrada em {s.updated}. {s.notes}</p>)}<p>{disclaimer}</p><p>A estimativa mensal não é divisor salarial. A simulação não valida a vigência de convenções, feriados locais ou regimes especiais.</p></div></details>{success&&<p role="status" className="mt-5 text-xs text-success">{success}</p>}</>}
- {error&&!leadOpen&&<p role="alert" className="mt-4 text-xs text-destructive">{error}</p>}</div>
- <div className="panel-footer"><Button variant="ghost" onClick={()=>{if(step===0){setP({...initialPlanner});setSuccess('');}else {setStep(step-1);setError('')}}}><ArrowLeft/>{step===0?'Limpar':'Voltar'}</Button>{step<4?<Button onClick={next} className="h-11 px-5">{step===3?'Calcular jornada':'Próxima etapa'}<ArrowRight/></Button>:<Button onClick={openLead} className="h-11 px-4" disabled={!result.valid||ruleQuery.isPending||ruleQuery.isError||parameters.isPending||parameters.isError}><Download/>Gerar relatório PDF</Button>}</div></section>
- <aside className="right-rail"><div className="summary"><div className="flex items-center gap-2"><CalendarDays size={15} className="text-gold"/><h3 className="text-xs font-semibold">Sua jornada, em resumo</h3></div><p className="mt-2 text-[10px] text-muted-foreground">Uma visão da escala que estamos construindo.</p><div className="week-mini">{shortDays.map((d,i)=><div key={d} className={p.restDays.includes(i)?'off':''}>{d}<span>{p.restDays.includes(i)?'—':<span className="!m-0 !h-auto"><Check size={12}/></span>}</span></div>)}</div><div className="summary-line"><span className="text-muted-foreground">Modelo de escala</span><strong>5 dias + 2 folgas</strong></div><div className="summary-line"><span className="text-muted-foreground">Carga semanal</span><strong>{p.hours} horas</strong></div><div className="summary-line"><span className="text-muted-foreground">Intervalo diário</span><strong>{p.breakMinutes} minutos</strong></div><div className="summary-line"><span className="text-muted-foreground">Folgas</span><strong>{p.restDays.map(d=>shortDays[d]).join(' e ')}</strong></div><div className="mt-5 flex items-center gap-2 rounded bg-warning-soft px-3 py-2.5 text-[9px] font-medium text-warning"><Info size={13}/> Sujeita à validação trabalhista</div></div><div className="trust"><ShieldCheck size={19} className="shrink-0 text-success"/><div><strong className="text-foreground">Planejamento com responsabilidade</strong><p className="mt-1">Cálculos precisos, com sinalização de pontos que exigem análise profissional.</p></div></div><div className="border-t border-border pt-5"><span className="text-[10px] font-semibold text-muted-foreground">ASSESSORIA PARA SUA EMPRESA</span><p className="mb-4 mt-2 text-xs leading-5">Conte com a Moura para dar o próximo passo com segurança.</p>{parameters.data?.whatsapp?<Button variant="outline" className="w-full" asChild><a href={`https://wa.me/${parameters.data.whatsapp.replace(/\D/g,'')}?text=${encodeURIComponent('Olá! Realizei a simulação da escala 5x2 pela ferramenta da Moura e gostaria de receber orientação para adequação da jornada de trabalho da minha empresa.')}`} target="_blank" rel="noreferrer"><MessageCircle/>Falar com a Moura<ArrowRight/></a></Button>:<Button variant="outline" asChild className="w-full"><a href="https://moura.app.br" target="_blank" rel="noreferrer">Conhecer a Moura<ArrowRight/></a></Button>}</div></aside></div>
- {step===4&&parameters.data?.whatsapp&&<div className="mt-6 flex justify-center"><Button variant="outline" asChild className="h-auto whitespace-normal py-3 text-center"><a href={`https://wa.me/${parameters.data.whatsapp.replace(/\D/g,'')}?text=${encodeURIComponent('Olá! Realizei a simulação da escala 5x2 pela ferramenta da Moura e gostaria de receber orientação para adequação da jornada de trabalho da minha empresa.')}`} target="_blank" rel="noreferrer"><MessageCircle/>Preciso de ajuda para adequar minha empresa</a></Button></div>}</main><Footer/>
- <Dialog open={leadOpen} onOpenChange={setLeadOpen}><DialogContent className="max-w-md"><DialogTitle>Seu relatório de escala 5×2</DialogTitle><DialogDescription>Informe seu contato para identificar o relatório e autorize o registro da simulação pela Moura.</DialogDescription><form onSubmit={report} className="space-y-4">{(['name','company','phone','email'] as const).map((key,i)=><Field key={key} label={['Nome completo','Empresa','WhatsApp','E-mail'][i]??key}><input required type={key==='email'?'email':key==='phone'?'tel':'text'} minLength={key==='phone'?10:2} value={lead[key]} onChange={e=>setLead({...lead,[key]:e.target.value})}/></Field>)}<Choice label="Autorizo a Moura a guardar meus dados e esta simulação para emitir o relatório e entrar em contato sobre orientação de jornada." checked={consent} onChange={setConsent}/><p className="text-[10px] leading-5 text-muted-foreground">Seus dados não são públicos. Para solicitar acesso ou exclusão, contate a Moura em moura.app.br.</p>{compliance.status==='red'&&<p className="text-xs text-destructive">O relatório incluirá os riscos identificados e não representa aprovação da escala.</p>}{error&&<p role="alert" className="text-xs text-destructive">{error}</p>}<Button type="submit" disabled={!consent||busy} className="h-11 w-full"><Download/>{busy?'Preparando relatório…':'Gerar meu relatório de escala 5×2'}</Button></form></DialogContent></Dialog>
- </>;
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import {
+  Building2,
+  Clock3,
+  UserRound,
+  CalendarDays,
+  FileCheck2,
+  ArrowRight,
+  ArrowLeft,
+  Check,
+  Info,
+  ShieldCheck,
+  LockKeyhole,
+  RotateCcw,
+  Download,
+  TriangleAlert,
+  MessageCircle,
+  ChevronDown,
+  Plus,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Header, Footer, Field, Choice } from "./shared";
+import { initialPlanner, days, shortDays, type Planner } from "@/lib/journey/model";
+import { generateSchedule, calculate, duration, shift } from "@/lib/journey/calculator";
+import { checkCompliance, legalSources, disclaimer } from "@/lib/journey/compliance";
+import { publicParameters, publicRules, saveSimulation } from "@/lib/journey/functions";
+import { downloadReport } from "@/lib/journey/report";
+const steps = [
+  { title: "Sua empresa", sub: "Informações da empresa", icon: Building2 },
+  { title: "Funcionamento", sub: "Dias e horários de operação", icon: Clock3 },
+  { title: "Funcionário", sub: "Dados e carga contratual", icon: UserRound },
+  { title: "Escala 5x2", sub: "Jornada, intervalos e folgas", icon: CalendarDays },
+  { title: "Resultado", sub: "Sua simulação e relatório", icon: FileCheck2 },
+];
+const states = [
+  "AC",
+  "AL",
+  "AP",
+  "AM",
+  "BA",
+  "CE",
+  "DF",
+  "ES",
+  "GO",
+  "MA",
+  "MT",
+  "MS",
+  "MG",
+  "PA",
+  "PB",
+  "PR",
+  "PE",
+  "PI",
+  "RJ",
+  "RN",
+  "RS",
+  "RO",
+  "RR",
+  "SC",
+  "SP",
+  "SE",
+  "TO",
+];
+export function PlannerApp() {
+  const [p, setP] = useState<Planner>({ ...initialPlanner });
+  const [step, setStep] = useState(0);
+  const [furthest, setFurthest] = useState(0);
+  const [customBusiness, setCustomBusiness] = useState(false);
+  const [leadOpen, setLeadOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [success, setSuccess] = useState("");
+  const [lead, setLead] = useState({ name: "", company: "", email: "", phone: "" });
+  const save = useServerFn(saveSimulation);
+  const parameters = useQuery({
+    queryKey: ["parameters"],
+    queryFn: () => publicParameters(),
+    staleTime: 60000,
+  });
+  const ruleQuery = useQuery({
+    queryKey: ["public-rules"],
+    queryFn: () => publicRules(),
+    staleTime: 60000,
+  });
+  const factor = Number(parameters.data?.monthly_factor ?? 5);
+  const rows = p.rows.length ? p.rows : generateSchedule(p);
+  const result = calculate(rows, p.hours, factor);
+  const compliance = checkCompliance({ ...p, rows }, ruleQuery.data ?? []);
+  function update<K extends keyof Planner>(key: K, value: Planner[K]) {
+    setP((old) => ({ ...old, [key]: value }));
+    setSuccess("");
+  }
+  const text = (
+    key: keyof Planner,
+    label: string,
+    placeholder = "",
+    type = "text",
+    full = false,
+  ) => (
+    <Field label={label} full={full}>
+      <input
+        type={type}
+        placeholder={placeholder}
+        value={String(p[key])}
+        onChange={(e) => update(key, e.target.value as never)}
+      />
+    </Field>
+  );
+  function next() {
+    setError("");
+    if (step === 3) {
+      const generated = generateSchedule(p);
+      if (!calculate(generated, p.hours).valid) {
+        setError("Ajuste o início do intervalo para que ele esteja dentro da jornada.");
+        return;
+      }
+      update("rows", generated);
+    }
+    setStep((s) => Math.min(4, s + 1));
+    setFurthest((s) => Math.max(s, step + 1));
+  }
+  function openLead() {
+    setLead({ name: p.responsible, company: p.company, email: p.email, phone: p.phone });
+    setError("");
+    setConsent(false);
+    setLeadOpen(true);
+  }
+  async function report(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const planner = {
+        ...p,
+        rows,
+        company: lead.company,
+        responsible: lead.name,
+        email: lead.email,
+        phone: lead.phone,
+      };
+      const record = await save({
+        data: { planner, ...lead, consent: consent as true, report: true },
+      });
+      await downloadReport(planner, record.id, record.created_at, factor, record.result.compliance);
+      setLeadOpen(false);
+      setSuccess(`Relatório gerado. Simulação ${record.id.slice(0, 8).toUpperCase()}.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Não foi possível gerar o relatório.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const current = steps[step];
+  const Icon = current?.icon ?? Building2;
+  return (
+    <>
+      <Header />
+      <main className="page-wrap">
+        <div className="flex flex-wrap items-end justify-between gap-5 pb-7 pt-9">
+          <div>
+            <div className="mb-3 flex items-center gap-2 text-[10px] font-semibold text-muted-foreground">
+              <span className="h-1.5 w-1.5 rounded-full bg-gold" /> PLANEJAMENTO INTELIGENTE ·
+              ESCALA 5×2
+            </div>
+            <h1 className="headline">
+              Planejador de jornada <span className="text-muted-foreground">5×2</span>
+            </h1>
+            <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
+              Uma jornada bem planejada começa com as informações certas.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 pb-1">
+            <ShieldCheck size={15} className="text-success" />
+            <span className="text-[11px] text-muted-foreground">Simulação gratuita e segura</span>
+          </div>
+        </div>
+        <div className="mb-7 border-b border-border" />
+        <div className="workspace">
+          <aside className="w-full">
+            <nav className="step-nav" aria-label="Etapas da simulação">
+              {steps.map((s, i) => (
+                <Button
+                  key={s.title}
+                  variant="step"
+                  className={`step-item ${step === i ? "active" : ""} ${step > i ? "completed" : ""}`}
+                  aria-label={`Etapa ${i + 1}: ${s.title}`}
+                  aria-current={step === i ? "step" : undefined}
+                  disabled={i > furthest}
+                  onClick={() => {
+                    setStep(i);
+                    setError("");
+                  }}
+                >
+                  <span className="step-number">
+                    {step > i ? <Check size={15} /> : String(i + 1).padStart(2, "0")}
+                  </span>
+                  <span className="step-copy">
+                    <strong className="block text-xs font-semibold">{s.title}</strong>
+                    <span className="mt-1 block text-[10px] font-normal text-muted-foreground">
+                      {s.sub}
+                    </span>
+                  </span>
+                </Button>
+              ))}
+            </nav>
+            <div className="side-note mt-7 border-t border-border px-3 pt-5">
+              <div className="flex items-center gap-2 text-[11px] font-semibold">
+                <LockKeyhole size={13} className="text-muted-foreground" /> Privacidade em primeiro
+                lugar
+              </div>
+              <p className="mt-2 text-[10px] leading-5 text-muted-foreground">
+                Os dados de contato só são enviados à Moura com sua autorização, ao gerar o
+                relatório.
+              </p>
+            </div>
+          </aside>
+          <section className="form-panel">
+            <div className="panel-head">
+              <div className="mb-5 flex items-center justify-between">
+                <span className="text-[10px] font-medium text-muted-foreground">
+                  ETAPA {String(step + 1).padStart(2, "0")} DE 05
+                </span>
+                <div className="progress-track">
+                  <div className="progress-fill" data-step={step} />
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-md border border-border bg-secondary">
+                  <Icon size={20} />
+                </span>
+                <h2 className="text-lg font-bold">
+                  {step === 0
+                    ? "Vamos conhecer sua empresa"
+                    : step === 1
+                      ? "Como sua empresa funciona?"
+                      : step === 2
+                        ? "Quem faz parte da jornada?"
+                        : step === 3
+                          ? "Configure sua escala 5×2"
+                          : "Sua proposta de jornada"}
+                </h2>
+              </div>
+              <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                {step === 0
+                  ? "Preencha os dados abaixo para personalizar sua simulação."
+                  : step === 1
+                    ? "Informe os dias e horários de funcionamento da empresa."
+                    : step === 2
+                      ? "Defina a carga horária prevista no contrato de trabalho."
+                      : step === 3
+                        ? "Escolha as folgas e o intervalo para calcular o horário de saída."
+                        : "Confira os horários e as pendências antes de aplicar a escala."}
+              </p>
+            </div>
+            <div className="panel-body">
+              {step === 0 && (
+                <>
+                  <div className="fields">
+                    {text("company", "Nome da empresa", "Ex.: Nome da sua empresa", "text", true)}
+                    {text("cnpj", "CNPJ", "00.000.000/0000-00")}
+                    {text("cnae", "CNAE principal", "Ex.: 4711-3/02")}
+                    {text("city", "Município", "Sua cidade")}
+                    <Field label="Estado">
+                      <select value={p.state} onChange={(e) => update("state", e.target.value)}>
+                        <option value="">Selecione o estado</option>
+                        {states.map((s) => (
+                          <option key={s}>{s}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    {text(
+                      "activity",
+                      "Atividade econômica",
+                      "Ex.: Comércio varejista",
+                      "text",
+                      true,
+                    )}
+                    <div className="full mt-1 border-t border-border pt-5">
+                      <h3 className="flex items-center gap-2 text-xs font-semibold">
+                        <UserRound size={14} className="text-muted-foreground" /> Dados do
+                        responsável
+                      </h3>
+                    </div>
+                    {text("responsible", "Nome do responsável", "Seu nome completo", "text", true)}
+                    {text("email", "E-mail", "voce@empresa.com.br", "email")}
+                    {text("phone", "Telefone / WhatsApp", "(00) 00000-0000", "tel")}
+                  </div>
+                  <div className="info-note mt-6">
+                    <Info size={16} className="mt-0.5 shrink-0" />
+                    <p>
+                      Essas informações personalizam seu relatório. Você pode avançar sem preencher
+                      os dados da empresa.
+                    </p>
+                  </div>
+                </>
+              )}
+              {step === 1 && (
+                <>
+                  <div className="fields">
+                    <Field label="Dias de funcionamento" full>
+                      <select
+                        value={
+                          customBusiness
+                            ? "custom"
+                            : p.businessDays.length === 5
+                              ? "week"
+                              : p.businessDays.length === 6
+                                ? "sat"
+                                : "all"
+                        }
+                        onChange={(e) => {
+                          setCustomBusiness(e.target.value === "custom");
+                          if (e.target.value !== "custom")
+                            update(
+                              "businessDays",
+                              Array.from(
+                                {
+                                  length:
+                                    e.target.value === "week"
+                                      ? 5
+                                      : e.target.value === "sat"
+                                        ? 6
+                                        : 7,
+                                },
+                                (_, i) => i,
+                              ),
+                            );
+                        }}
+                      >
+                        <option value="week">Segunda a sexta</option>
+                        <option value="sat">Segunda a sábado</option>
+                        <option value="all">Segunda a domingo / todos os dias</option>
+                        <option value="custom">Personalizado</option>
+                      </select>
+                    </Field>
+                    {customBusiness && (
+                      <div className="full flex flex-wrap gap-4">
+                        {shortDays.map((d, i) => (
+                          <Choice
+                            key={d}
+                            label={d}
+                            checked={p.businessDays.includes(i)}
+                            onChange={(v) =>
+                              update(
+                                "businessDays",
+                                v
+                                  ? [...p.businessDays, i]
+                                  : p.businessDays.filter((day) => day !== i),
+                              )
+                            }
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <Field label="Abertura">
+                      <input
+                        type="time"
+                        value={p.opening}
+                        onChange={(e) => {
+                          update("opening", e.target.value);
+                          update(
+                            "dailyBusiness",
+                            p.dailyBusiness.map((d) => ({ ...d, open: e.target.value })),
+                          );
+                        }}
+                      />
+                    </Field>
+                    <Field label="Fechamento">
+                      <input
+                        type="time"
+                        value={p.closing}
+                        onChange={(e) => {
+                          update("closing", e.target.value);
+                          update(
+                            "dailyBusiness",
+                            p.dailyBusiness.map((d) => ({ ...d, close: e.target.value })),
+                          );
+                        }}
+                      />
+                    </Field>
+                  </div>
+                  <div className="mt-6 space-y-5">
+                    <Choice
+                      label="A empresa funciona no horário de almoço"
+                      checked={p.lunchOpen}
+                      onChange={(v) => update("lunchOpen", v)}
+                    />
+                    <Choice
+                      label="O atendimento precisa ser mantido durante todo o expediente"
+                      checked={p.continuous}
+                      onChange={(v) => update("continuous", v)}
+                    />
+                    <Choice
+                      label="É necessária cobertura por mais de um funcionário"
+                      checked={p.coverage}
+                      onChange={(v) => update("coverage", v)}
+                    />
+                  </div>
+                  <details className="mt-7">
+                    <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+                      <Plus size={14} /> Horários diferentes por dia <ChevronDown size={13} />
+                    </summary>
+                    <div className="mt-4 space-y-3">
+                      {p.dailyBusiness
+                        .filter((b) => p.businessDays.includes(b.day))
+                        .map((b) => (
+                          <div key={b.day} className="flex items-center gap-3">
+                            <span className="w-12 text-xs">{shortDays[b.day]}</span>
+                            <Field label="Abertura">
+                              <input
+                                type="time"
+                                value={b.open}
+                                onChange={(e) =>
+                                  update(
+                                    "dailyBusiness",
+                                    p.dailyBusiness.map((d) =>
+                                      d.day === b.day ? { ...d, open: e.target.value } : d,
+                                    ),
+                                  )
+                                }
+                              />
+                            </Field>
+                            <Field label="Fechamento">
+                              <input
+                                type="time"
+                                value={b.close}
+                                onChange={(e) =>
+                                  update(
+                                    "dailyBusiness",
+                                    p.dailyBusiness.map((d) =>
+                                      d.day === b.day ? { ...d, close: e.target.value } : d,
+                                    ),
+                                  )
+                                }
+                              />
+                            </Field>
+                          </div>
+                        ))}
+                    </div>
+                  </details>
+                </>
+              )}
+              {step === 2 && (
+                <div className="fields">
+                  {text("employee", "Nome do funcionário", "Nome completo", "text", true)}
+                  {text("role", "Cargo / função", "Ex.: Assistente administrativo")}
+                  {text("admission", "Data de admissão", "", "date")}
+                  {text("salary", "Salário bruto mensal (R$)", "Ex.: 2.500,00")}
+                  <Field label="Regime de contratação">
+                    <select value={p.regime} onChange={(e) => update("regime", e.target.value)}>
+                      <option>CLT</option>
+                      <option>Aprendiz</option>
+                      <option>Estágio</option>
+                      <option>Outro</option>
+                    </select>
+                  </Field>
+                  <Field label="Carga horária contratual" full>
+                    <div className="flex flex-wrap gap-2">
+                      {[40, 42, 44].map((h) => (
+                        <Button
+                          key={h}
+                          variant={p.hours === h ? "ink" : "outline"}
+                          onClick={() => update("hours", h)}
+                        >
+                          {h}h semanais
+                        </Button>
+                      ))}
+                      <input
+                        className="!w-24"
+                        aria-label="Outra carga horária semanal"
+                        type="number"
+                        min="1"
+                        max="80"
+                        step="0.1"
+                        value={p.hours}
+                        onChange={(e) => update("hours", Number(e.target.value))}
+                      />
+                    </div>
+                  </Field>
+                  {text("workCity", "Município de trabalho", "Cidade de trabalho")}
+                  {text("category", "Categoria profissional", "Ex.: Comerciários")}
+                  {text("employees", "Quantidade de funcionários", "Ex.: 10", "number")}
+                  {text("employerUnion", "Sindicato patronal", "Se conhecido")}
+                  {text("workerUnion", "Sindicato profissional", "Se conhecido")}
+                </div>
+              )}
+              {step === 3 && (
+                <>
+                  <div className="fields">
+                    <Field label="Distribuição das folgas" full>
+                      <select
+                        value={p.restMode}
+                        onChange={(e) => {
+                          update("restMode", e.target.value);
+                          update(
+                            "restDays",
+                            e.target.value === "weekend"
+                              ? [5, 6]
+                              : e.target.value === "sunmon"
+                                ? [0, 6]
+                                : [2, 6],
+                          );
+                        }}
+                      >
+                        <option value="weekend">Sábado e domingo</option>
+                        <option value="sunmon">Domingo e segunda-feira</option>
+                        <option value="sunother">Domingo e outro dia</option>
+                        <option value="consecutive">Duas folgas consecutivas personalizadas</option>
+                        <option value="alternating">
+                          Folgas alternadas (sujeitas a validação)
+                        </option>
+                      </select>
+                    </Field>
+                    {!["weekend", "sunmon"].includes(p.restMode) && (
+                      <>
+                        <Field label="Primeira folga">
+                          <select
+                            value={p.restDays[0]}
+                            onChange={(e) => {
+                              const d = Number(e.target.value);
+                              update(
+                                "restDays",
+                                p.restMode === "consecutive"
+                                  ? [d, (d + 1) % 7]
+                                  : [d, p.restDays[1] ?? 6],
+                              );
+                            }}
+                          >
+                            {days
+                              .filter((_, i) => p.restMode === "consecutive" || i !== p.restDays[1])
+                              .map((d) => (
+                                <option key={d} value={days.indexOf(d)}>
+                                  {d}
+                                </option>
+                              ))}
+                          </select>
+                        </Field>
+                        <Field label="Segunda folga">
+                          <select
+                            disabled={p.restMode === "consecutive" || p.restMode === "sunother"}
+                            value={p.restDays[1]}
+                            onChange={(e) =>
+                              update("restDays", [p.restDays[0] ?? 0, Number(e.target.value)])
+                            }
+                          >
+                            {days
+                              .filter((_, i) => i !== p.restDays[0])
+                              .map((d) => (
+                                <option key={d} value={days.indexOf(d)}>
+                                  {d}
+                                </option>
+                              ))}
+                          </select>
+                        </Field>
+                      </>
+                    )}
+                    <Field label="Início da jornada">
+                      <input
+                        type="time"
+                        value={p.start}
+                        onChange={(e) => update("start", e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Intervalo não trabalhado">
+                      <select
+                        value={
+                          [30, 60, 90, 120].includes(p.breakMinutes) ? p.breakMinutes : "custom"
+                        }
+                        onChange={(e) =>
+                          update(
+                            "breakMinutes",
+                            e.target.value === "custom" ? 45 : Number(e.target.value),
+                          )
+                        }
+                      >
+                        <option value="30">30 minutos</option>
+                        <option value="60">1 hora</option>
+                        <option value="90">1 hora e 30 minutos</option>
+                        <option value="120">2 horas</option>
+                        <option value="custom">Personalizado</option>
+                      </select>
+                    </Field>
+                    {![30, 60, 90, 120].includes(p.breakMinutes) && (
+                      <Field label="Intervalo em minutos">
+                        <input
+                          type="number"
+                          min="0"
+                          max="240"
+                          value={p.breakMinutes}
+                          onChange={(e) => update("breakMinutes", Number(e.target.value))}
+                        />
+                      </Field>
+                    )}
+                    <Field label="Início do intervalo">
+                      <input
+                        type="time"
+                        value={p.breakStart}
+                        onChange={(e) => update("breakStart", e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Saída calculada">
+                      <input readOnly value={generateSchedule(p).find((r) => !r.off)?.end ?? "—"} />
+                    </Field>
+                  </div>
+                  <div className="info-note mt-6">
+                    <Info size={16} className="shrink-0" />
+                    <p>
+                      O intervalo não integra as horas trabalhadas. Jornadas acima de 8h e
+                      intervalos reduzidos exigem conferência dos documentos aplicáveis.
+                    </p>
+                  </div>
+                </>
+              )}
+              {step === 4 && (
+                <>
+                  <div className="metrics">
+                    <div className="metric">
+                      <span className="text-[10px] text-muted-foreground">Contratual / semana</span>
+                      <strong>{p.hours}h</strong>
+                    </div>
+                    <div className="metric">
+                      <span className="text-[10px] text-muted-foreground">Calculada / semana</span>
+                      <strong>{duration(result.total)}</strong>
+                    </div>
+                    <div className="metric">
+                      <span className="text-[10px] text-muted-foreground">Média / dia</span>
+                      <strong>{duration(result.average)}</strong>
+                    </div>
+                  </div>
+                  <div className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-muted-foreground">
+                    <span>
+                      Mensal estimado: <b className="text-foreground">{duration(result.monthly)}</b>{" "}
+                      (fator {factor})
+                    </span>
+                    <span>
+                      {duration(result.difference)}{" "}
+                      {result.difference < 0 ? "excedentes" : "faltantes"}
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="schedule-table">
+                      <thead>
+                        <tr>
+                          <th>Dia</th>
+                          <th>Entrada</th>
+                          <th>Intervalo</th>
+                          <th>Retorno</th>
+                          <th>Saída</th>
+                          <th>Efetiva</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.day}>
+                            <td>{shortDays[r.day]}</td>
+                            {r.off ? (
+                              <td colSpan={5} className="text-muted-foreground">
+                                Folga
+                              </td>
+                            ) : (
+                              <>
+                                <td>{r.start}</td>
+                                <td>{r.breakMinutes}min</td>
+                                <td>{shift(r).returnTime}</td>
+                                <td>
+                                  {r.end}
+                                  {shift(r).end >= 1440 && <small> +1 dia</small>}
+                                </td>
+                                <td className="font-semibold">{duration(shift(r).worked)}</td>
+                              </>
+                            )}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <details className="my-5">
+                    <summary className="cursor-pointer text-xs font-semibold">
+                      Ajustar horários por dia
+                    </summary>
+                    <div className="mt-4 space-y-5">
+                      {rows
+                        .filter((r) => !r.off)
+                        .map((r) => (
+                          <div key={r.day}>
+                            <h3 className="mb-2 text-xs font-semibold">{days[r.day]}</h3>
+                            <div className="grid grid-cols-2 gap-3">
+                              {(["start", "end", "breakStart"] as const).map((key, i) => (
+                                <Field
+                                  key={key}
+                                  label={["Entrada", "Saída", "Início do intervalo"][i] ?? key}
+                                >
+                                  <input
+                                    type="time"
+                                    value={r[key]}
+                                    onChange={(e) =>
+                                      update(
+                                        "rows",
+                                        rows.map((d) =>
+                                          d.day === r.day ? { ...d, [key]: e.target.value } : d,
+                                        ),
+                                      )
+                                    }
+                                  />
+                                </Field>
+                              ))}
+                              <Field label="Intervalo (min)">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="240"
+                                  value={r.breakMinutes}
+                                  onChange={(e) =>
+                                    update(
+                                      "rows",
+                                      rows.map((d) =>
+                                        d.day === r.day
+                                          ? { ...d, breakMinutes: Number(e.target.value) }
+                                          : d,
+                                      ),
+                                    )
+                                  }
+                                />
+                              </Field>
+                            </div>
+                            <div className="mt-2">
+                              <Choice
+                                label="Trabalho em feriado nesta simulação"
+                                checked={r.holiday}
+                                onChange={(v) =>
+                                  update(
+                                    "rows",
+                                    rows.map((d) => (d.day === r.day ? { ...d, holiday: v } : d)),
+                                  )
+                                }
+                              />
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </details>
+                  <div className={compliance.status === "red" ? "alert-danger" : "alert-warning"}>
+                    <div className="mb-2 flex items-center gap-2 font-semibold">
+                      <TriangleAlert size={16} />
+                      {compliance.status === "red"
+                        ? "Incompatibilidade ou risco identificado"
+                        : "Conferência documental e sindical pendente"}
+                    </div>
+                    <p>{compliance.warnings[0]}</p>
+                  </div>
+                  {(ruleQuery.isError || parameters.isError) && (
+                    <div className="alert-danger mt-3">
+                      Não foi possível carregar todos os parâmetros da Moura. A conferência está
+                      incompleta.
+                    </div>
+                  )}
+                  <details className="mt-5" open={compliance.status === "red"}>
+                    <summary className="cursor-pointer text-xs font-semibold">
+                      Alertas e análise de descanso (
+                      {compliance.risks.length + compliance.warnings.length})
+                    </summary>
+                    <p className="my-3 text-xs text-muted-foreground">
+                      Menor descanso: {duration(result.minRest)} · Maior repouso:{" "}
+                      {duration(result.maxRest)}
+                    </p>
+                    <ul className="space-y-2 text-[11px] leading-5">
+                      {compliance.risks.map((w) => (
+                        <li key={w} className="text-destructive">
+                          • {w}
+                        </li>
+                      ))}
+                      {compliance.warnings.slice(1).map((w) => (
+                        <li key={w} className="text-muted-foreground">
+                          • {w}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <details className="mt-5">
+                    <summary className="cursor-pointer text-xs font-semibold">
+                      Fundamentação e limites da simulação
+                    </summary>
+                    <div className="mt-3 space-y-3 text-[11px] leading-5 text-muted-foreground">
+                      {legalSources.map((s) => (
+                        <p key={s.reference}>
+                          <a href={s.url} target="_blank" rel="noreferrer" className="underline">
+                            {s.reference}
+                          </a>
+                          <br />
+                          Referência registrada em {s.updated}. {s.notes}
+                        </p>
+                      ))}
+                      <p>{disclaimer}</p>
+                      <p>
+                        A estimativa mensal não é divisor salarial. A simulação não valida a
+                        vigência de convenções, feriados locais ou regimes especiais.
+                      </p>
+                    </div>
+                  </details>
+                  {success && (
+                    <p role="status" className="mt-5 text-xs text-success">
+                      {success}
+                    </p>
+                  )}
+                </>
+              )}
+              {error && !leadOpen && (
+                <p role="alert" className="mt-4 text-xs text-destructive">
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className="panel-footer">
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  if (step === 0) {
+                    setP({ ...initialPlanner });
+                    setSuccess("");
+                  } else {
+                    setStep(step - 1);
+                    setError("");
+                  }
+                }}
+              >
+                <ArrowLeft />
+                {step === 0 ? "Limpar" : "Voltar"}
+              </Button>
+              {step < 4 ? (
+                <Button onClick={next} className="h-11 px-5">
+                  {step === 3 ? "Calcular jornada" : "Próxima etapa"}
+                  <ArrowRight />
+                </Button>
+              ) : (
+                <Button
+                  onClick={openLead}
+                  className="h-11 px-4"
+                  disabled={
+                    !result.valid ||
+                    ruleQuery.isPending ||
+                    ruleQuery.isError ||
+                    parameters.isPending ||
+                    parameters.isError
+                  }
+                >
+                  <Download />
+                  Gerar relatório PDF
+                </Button>
+              )}
+            </div>
+          </section>
+          <aside className="right-rail">
+            <div className="summary">
+              <div className="flex items-center gap-2">
+                <CalendarDays size={15} className="text-gold" />
+                <h3 className="text-xs font-semibold">Sua jornada, em resumo</h3>
+              </div>
+              <p className="mt-2 text-[10px] text-muted-foreground">
+                Uma visão da escala que estamos construindo.
+              </p>
+              <div className="week-mini">
+                {shortDays.map((d, i) => (
+                  <div key={d} className={p.restDays.includes(i) ? "off" : ""}>
+                    {d}
+                    <span>
+                      {p.restDays.includes(i) ? (
+                        "—"
+                      ) : (
+                        <span className="!m-0 !h-auto">
+                          <Check size={12} />
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="summary-line">
+                <span className="text-muted-foreground">Modelo de escala</span>
+                <strong>5 dias + 2 folgas</strong>
+              </div>
+              <div className="summary-line">
+                <span className="text-muted-foreground">Carga semanal</span>
+                <strong>{p.hours} horas</strong>
+              </div>
+              <div className="summary-line">
+                <span className="text-muted-foreground">Intervalo diário</span>
+                <strong>{p.breakMinutes} minutos</strong>
+              </div>
+              <div className="summary-line">
+                <span className="text-muted-foreground">Folgas</span>
+                <strong>{p.restDays.map((d) => shortDays[d]).join(" e ")}</strong>
+              </div>
+              <div className="mt-5 flex items-center gap-2 rounded bg-warning-soft px-3 py-2.5 text-[9px] font-medium text-warning">
+                <Info size={13} /> Sujeita à validação trabalhista
+              </div>
+            </div>
+            <div className="trust">
+              <ShieldCheck size={19} className="shrink-0 text-success" />
+              <div>
+                <strong className="text-foreground">Planejamento com responsabilidade</strong>
+                <p className="mt-1">
+                  Cálculos precisos, com sinalização de pontos que exigem análise profissional.
+                </p>
+              </div>
+            </div>
+            <div className="border-t border-border pt-5">
+              <span className="text-[10px] font-semibold text-muted-foreground">
+                ASSESSORIA PARA SUA EMPRESA
+              </span>
+              <p className="mb-4 mt-2 text-xs leading-5">
+                Conte com a Moura para dar o próximo passo com segurança.
+              </p>
+              {parameters.data?.whatsapp ? (
+                <Button variant="outline" className="w-full" asChild>
+                  <a
+                    href={`https://wa.me/${parameters.data.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Realizei a simulação da escala 5x2 pela ferramenta da Moura e gostaria de receber orientação para adequação da jornada de trabalho da minha empresa.")}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <MessageCircle />
+                    Falar com a Moura
+                    <ArrowRight />
+                  </a>
+                </Button>
+              ) : (
+                <Button variant="outline" asChild className="w-full">
+                  <a href="https://moura.app.br" target="_blank" rel="noreferrer">
+                    Conhecer a Moura
+                    <ArrowRight />
+                  </a>
+                </Button>
+              )}
+            </div>
+          </aside>
+        </div>
+        {step === 4 && parameters.data?.whatsapp && (
+          <div className="mt-6 flex justify-center">
+            <Button variant="outline" asChild className="h-auto whitespace-normal py-3 text-center">
+              <a
+                href={`https://wa.me/${parameters.data.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Realizei a simulação da escala 5x2 pela ferramenta da Moura e gostaria de receber orientação para adequação da jornada de trabalho da minha empresa.")}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MessageCircle />
+                Preciso de ajuda para adequar minha empresa
+              </a>
+            </Button>
+          </div>
+        )}
+      </main>
+      <Footer />
+      <Dialog open={leadOpen} onOpenChange={setLeadOpen}>
+        <DialogContent className="max-w-md">
+          <DialogTitle>Seu relatório de escala 5×2</DialogTitle>
+          <DialogDescription>
+            Informe seu contato para identificar o relatório e autorize o registro da simulação pela
+            Moura.
+          </DialogDescription>
+          <form onSubmit={report} className="space-y-4">
+            {(["name", "company", "phone", "email"] as const).map((key, i) => (
+              <Field key={key} label={["Nome completo", "Empresa", "WhatsApp", "E-mail"][i] ?? key}>
+                <input
+                  required
+                  type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
+                  minLength={key === "phone" ? 10 : 2}
+                  value={lead[key]}
+                  onChange={(e) => setLead({ ...lead, [key]: e.target.value })}
+                />
+              </Field>
+            ))}
+            <Choice
+              label="Autorizo a Moura a guardar meus dados e esta simulação para emitir o relatório e entrar em contato sobre orientação de jornada."
+              checked={consent}
+              onChange={setConsent}
+            />
+            <p className="text-[10px] leading-5 text-muted-foreground">
+              Seus dados não são públicos. Para solicitar acesso ou exclusão, contate a Moura em
+              moura.app.br.
+            </p>
+            {compliance.status === "red" && (
+              <p className="text-xs text-destructive">
+                O relatório incluirá os riscos identificados e não representa aprovação da escala.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
+            <Button type="submit" disabled={!consent || busy} className="h-11 w-full">
+              <Download />
+              {busy ? "Preparando relatório…" : "Gerar meu relatório de escala 5×2"}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
