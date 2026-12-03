@@ -1,4 +1,6 @@
 # Planejador Moura
+- [x] Simplificar empresa e contatos, buscar endereço por CEP e cadastrar nomes por quantidade de funcionários.
+- [x] Mostrar escala nominal sugerida no cálculo, resultado e PDF; fluxo com dois funcionários, CEP real e PDF verificado; 20 testes aprovados.
 - [x] Assistente público em etapas e cálculo editável.
 - [x] Motor matemático e conferência jurídica separados, com 16 testes aprovados.
 - [x] Relatório PDF e consentimento para registro de clientes, verificados ponta a ponta.

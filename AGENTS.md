@@ -30,6 +30,8 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Journey planner architecture
+- Store optional address and employee roster fields in the simulation payload with schema defaults for older records; reuse the nominal roster in the screen and PDF without changing clock arithmetic.
+- Look up postal addresses from the browser with validated ViaCEP responses and editable fallback fields; send only the postal code to the address provider.
 - Keep journey math, compliance checks, public forms, PDF generation and administration in separate modules, so legal changes do not alter time arithmetic.
 - Compute in integer clock minutes and handle overnight shifts and cyclic weekly rests; salary and reduced night-hour calculations require a separate validated implementation.
 - Require server-validated consent before privileged insertion of public simulation leads; never expose private simulations to anonymous clients.

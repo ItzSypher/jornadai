@@ -1,3 +1,4 @@
+import { rosterNames } from "./roster";
 import type { Planner } from "./model";
 import { days } from "./model";
 import { calculate, duration, shift } from "./calculator";
@@ -35,7 +36,7 @@ export async function downloadReport(
   doc.text("Escala 5x2", 22, 129);
   doc.setFontSize(11);
   doc.text(doc.splitTextToSize(p.company || "Empresa não informada", 166), 22, 155);
-  doc.text(`Funcionário: ${p.employee || "Não informado"}`, 22, 178);
+  doc.text(`Equipe: ${rosterNames(p).length} funcionário(s)`, 22, 178);
   doc.setTextColor(...gold);
   doc.text("RELATÓRIO DE SIMULAÇÃO", 22, 231);
   doc.setTextColor(220);
@@ -52,20 +53,15 @@ export async function downloadReport(
     theme: "plain",
     body: [
       ["Empresa", p.company || "Não informada"],
-      ["CNPJ / CNAE", `${p.cnpj || "Não informado"} / ${p.cnae || "Não informado"}`],
+      ["Atividade", p.activity || "Não informada"],
+      [
+        "CEP / endereço",
+        `${p.cep || "Não informado"} | ${p.street || "Não informado"}, ${p.addressNumber || "s/n"} | ${p.neighborhood || ""}`,
+      ],
       ["Localidade", `${p.city} / ${p.state}`],
       ["Responsável", `${p.responsible} | ${p.email} | ${p.phone}`],
-      ["Funcionário / função", `${p.employee || "Não informado"} / ${p.role || "Não informada"}`],
-      [
-        "Admissão / salário bruto",
-        `${p.admission || "Não informada"} / ${p.salary || "Não informado"}`,
-      ],
-      ["Regime / categoria", `${p.regime} / ${p.category || "Não informada"}`],
-      ["Município de trabalho", p.workCity || "Não informado"],
-      [
-        "Sindicatos patronal / profissional",
-        `${p.employerUnion || "Pendente"} / ${p.workerUnion || "Pendente"}`,
-      ],
+      ["Funcionários", rosterNames(p).join("; ")],
+      ["Jornada contratual", `${p.hours}h semanais`],
       ["Carga contratual / calculada", `${p.hours}h / ${duration(result.total)}`],
       [
         "Média por dia / mensal estimada",
@@ -79,6 +75,26 @@ export async function downloadReport(
     styles: { fontSize: 9, cellPadding: 3 },
     columnStyles: { 0: { fontStyle: "bold", cellWidth: 67 } },
     margin: { left: 18, right: 18 },
+  });
+  doc.addPage();
+  doc.setFontSize(19);
+  doc.text("Escala sugerida por funcionário", 18, 25);
+  autoTable(doc, {
+    startY: 36,
+    head: [["Funcionário", ...p.rows.map((r) => days[r.day]?.slice(0, 3) ?? ""), "Semana"]],
+    body: rosterNames(p).map((name) => [
+      name,
+      ...p.rows.map((r) =>
+        r.off
+          ? "Folga"
+          : `${r.start}–${r.end}${shift(r).end >= 1440 ? " (+1)" : ""}\n${r.breakMinutes > 0 ? `Intervalo: ${r.breakStart}–${shift(r).returnTime}` : "Sem intervalo"}`,
+      ),
+      duration(result.total),
+    ]),
+    headStyles: { fillColor: ink, textColor: 255 },
+    styles: { fontSize: 7, cellPadding: 2 },
+    columnStyles: { 0: { cellWidth: 30 } },
+    margin: { left: 10, right: 10 },
   });
   doc.addPage();
   doc.setFontSize(19);

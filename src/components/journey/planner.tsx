@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -28,10 +28,13 @@ import { generateSchedule, calculate, duration, shift } from "@/lib/journey/calc
 import { checkCompliance, legalSources, disclaimer } from "@/lib/journey/compliance";
 import { publicParameters, publicRules, saveSimulation } from "@/lib/journey/functions";
 import { downloadReport } from "@/lib/journey/report";
+import { contractualHours, resizeEmployeeNames, rosterNames } from "@/lib/journey/roster";
+import { lookupPostalAddress } from "@/lib/journey/postal-address";
+import { RosterTable } from "./roster-table";
 const steps = [
   { title: "Sua empresa", sub: "Informações da empresa", icon: Building2 },
   { title: "Funcionamento", sub: "Dias e horários de operação", icon: Clock3 },
-  { title: "Funcionário", sub: "Dados e carga contratual", icon: UserRound },
+  { title: "Funcionários", sub: "Equipe e carga contratual", icon: UserRound },
   { title: "Escala 5x2", sub: "Jornada, intervalos e folgas", icon: CalendarDays },
   { title: "Resultado", sub: "Sua simulação e relatório", icon: FileCheck2 },
 ];
@@ -66,6 +69,9 @@ const states = [
 ];
 export function PlannerApp() {
   const [p, setP] = useState<Planner>({ ...initialPlanner });
+  const [postalBusy, setPostalBusy] = useState(false);
+  const [postalError, setPostalError] = useState("");
+  const postalRequest = useRef(0);
   const [step, setStep] = useState(0);
   const [furthest, setFurthest] = useState(0);
   const [customBusiness, setCustomBusiness] = useState(false);
@@ -110,6 +116,24 @@ export function PlannerApp() {
       />
     </Field>
   );
+  async function searchPostalAddress() {
+    const request = ++postalRequest.current;
+    setPostalError("");
+    setPostalBusy(true);
+    try {
+      const address = await lookupPostalAddress(p.cep);
+      if (request === postalRequest.current) setP((old) => ({ ...old, ...address }));
+    } catch (e) {
+      if (request === postalRequest.current)
+        setPostalError(
+          e instanceof Error
+            ? e.message
+            : "Não foi possível buscar o CEP. Preencha o endereço manualmente.",
+        );
+    } finally {
+      if (request === postalRequest.current) setPostalBusy(false);
+    }
+  }
   function next() {
     setError("");
     if (step === 3) {
@@ -261,8 +285,46 @@ export function PlannerApp() {
                 <>
                   <div className="fields">
                     {text("company", "Nome da empresa", "Ex.: Nome da sua empresa", "text", true)}
-                    {text("cnpj", "CNPJ", "00.000.000/0000-00")}
-                    {text("cnae", "CNAE principal", "Ex.: 4711-3/02")}
+                    {text("activity", "Atividade", "Ex.: Comércio varejista", "text", true)}
+                    <Field label="CEP">
+                      <input
+                        inputMode="numeric"
+                        autoComplete="postal-code"
+                        placeholder="00000-000"
+                        maxLength={9}
+                        value={p.cep}
+                        onChange={(e) => {
+                          postalRequest.current++;
+                          setPostalBusy(false);
+                          setPostalError("");
+                          const digits = e.target.value.replace(/\D/g, "").slice(0, 8);
+                          update(
+                            "cep",
+                            digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits,
+                          );
+                        }}
+                        onBlur={() => {
+                          if (p.cep.replace(/\D/g, "").length === 8) void searchPostalAddress();
+                        }}
+                      />
+                    </Field>
+                    <div className="flex items-end">
+                      <Button
+                        variant="outline"
+                        disabled={postalBusy}
+                        onClick={() => void searchPostalAddress()}
+                      >
+                        {postalBusy ? "Buscando…" : "Buscar endereço"}
+                      </Button>
+                    </div>
+                    {postalError && (
+                      <p role="alert" className="full text-xs text-destructive">
+                        {postalError}
+                      </p>
+                    )}
+                    {text("street", "Endereço", "Rua / avenida", "text", true)}
+                    {text("addressNumber", "Número", "Número / s/n")}
+                    {text("neighborhood", "Bairro", "Bairro")}
                     {text("city", "Município", "Sua cidade")}
                     <Field label="Estado">
                       <select value={p.state} onChange={(e) => update("state", e.target.value)}>
@@ -272,22 +334,20 @@ export function PlannerApp() {
                         ))}
                       </select>
                     </Field>
+                    <div className="full mt-1 border-t border-border pt-5">
+                      <h3 className="flex items-center gap-2 text-xs font-semibold">
+                        <UserRound size={14} className="text-muted-foreground" /> Contato
+                      </h3>
+                    </div>
                     {text(
-                      "activity",
-                      "Atividade econômica",
-                      "Ex.: Comércio varejista",
+                      "responsible",
+                      "Responsável pelo preenchimento",
+                      "Seu nome",
                       "text",
                       true,
                     )}
-                    <div className="full mt-1 border-t border-border pt-5">
-                      <h3 className="flex items-center gap-2 text-xs font-semibold">
-                        <UserRound size={14} className="text-muted-foreground" /> Dados do
-                        responsável
-                      </h3>
-                    </div>
-                    {text("responsible", "Nome do responsável", "Seu nome completo", "text", true)}
                     {text("email", "E-mail", "voce@empresa.com.br", "email")}
-                    {text("phone", "Telefone / WhatsApp", "(00) 00000-0000", "tel")}
+                    {text("phone", "WhatsApp", "(00) 00000-0000", "tel")}
                   </div>
                   <div className="info-note mt-6">
                     <Info size={16} className="mt-0.5 shrink-0" />
@@ -446,46 +506,60 @@ export function PlannerApp() {
               )}
               {step === 2 && (
                 <div className="fields">
-                  {text("employee", "Nome do funcionário", "Nome completo", "text", true)}
-                  {text("role", "Cargo / função", "Ex.: Assistente administrativo")}
-                  {text("admission", "Data de admissão", "", "date")}
-                  {text("salary", "Salário bruto mensal (R$)", "Ex.: 2.500,00")}
-                  <Field label="Regime de contratação">
-                    <select value={p.regime} onChange={(e) => update("regime", e.target.value)}>
-                      <option>CLT</option>
-                      <option>Aprendiz</option>
-                      <option>Estágio</option>
-                      <option>Outro</option>
-                    </select>
+                  <Field label="Quantidade de funcionários" full>
+                    <input
+                      type="number"
+                      min="1"
+                      max="200"
+                      step="1"
+                      value={p.employees}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setP((old) => ({
+                          ...old,
+                          employees: value,
+                          employeeNames: resizeEmployeeNames(old.employeeNames, Number(value)),
+                        }));
+                        setSuccess("");
+                      }}
+                      onBlur={() => update("employees", String(p.employeeNames.length))}
+                    />
                   </Field>
-                  <Field label="Carga horária contratual" full>
-                    <div className="flex flex-wrap gap-2">
-                      {[40, 42, 44].map((h) => (
+                  {p.employeeNames.map((name, i) => (
+                    <Field key={i} label={`Nome do funcionário ${i + 1}`} full>
+                      <input
+                        maxLength={120}
+                        placeholder="Nome do funcionário"
+                        value={name}
+                        onChange={(e) =>
+                          update(
+                            "employeeNames",
+                            p.employeeNames.map((value, index) =>
+                              index === i ? e.target.value : value,
+                            ),
+                          )
+                        }
+                      />
+                    </Field>
+                  ))}
+                  <Field label="Jornada prevista no contrato" full>
+                    <div
+                      className="flex flex-wrap gap-2"
+                      role="group"
+                      aria-label="Jornada prevista no contrato"
+                    >
+                      {contractualHours.map((h) => (
                         <Button
                           key={h}
                           variant={p.hours === h ? "ink" : "outline"}
+                          aria-pressed={p.hours === h}
                           onClick={() => update("hours", h)}
                         >
                           {h}h semanais
                         </Button>
                       ))}
-                      <input
-                        className="!w-24"
-                        aria-label="Outra carga horária semanal"
-                        type="number"
-                        min="1"
-                        max="80"
-                        step="0.1"
-                        value={p.hours}
-                        onChange={(e) => update("hours", Number(e.target.value))}
-                      />
                     </div>
                   </Field>
-                  {text("workCity", "Município de trabalho", "Cidade de trabalho")}
-                  {text("category", "Categoria profissional", "Ex.: Comerciários")}
-                  {text("employees", "Quantidade de funcionários", "Ex.: 10", "number")}
-                  {text("employerUnion", "Sindicato patronal", "Se conhecido")}
-                  {text("workerUnion", "Sindicato profissional", "Se conhecido")}
                 </div>
               )}
               {step === 3 && (
@@ -606,6 +680,9 @@ export function PlannerApp() {
                       <input readOnly value={generateSchedule(p).find((r) => !r.off)?.end ?? "—"} />
                     </Field>
                   </div>
+                  <div className="mt-6">
+                    <RosterTable names={rosterNames(p)} rows={generateSchedule(p)} />
+                  </div>
                   <div className="info-note mt-6">
                     <Info size={16} className="shrink-0" />
                     <p>
@@ -641,6 +718,10 @@ export function PlannerApp() {
                       {result.difference < 0 ? "excedentes" : "faltantes"}
                     </span>
                   </div>
+                  <RosterTable names={rosterNames(p)} rows={rows} />
+                  <h3 className="mb-3 mt-6 text-xs font-semibold">
+                    Detalhamento da jornada diária
+                  </h3>
                   <div className="overflow-x-auto">
                     <table className="schedule-table">
                       <thead>
@@ -819,6 +900,9 @@ export function PlannerApp() {
                 variant="ghost"
                 onClick={() => {
                   if (step === 0) {
+                    postalRequest.current++;
+                    setPostalBusy(false);
+                    setPostalError("");
                     setP({ ...initialPlanner });
                     setSuccess("");
                   } else {
