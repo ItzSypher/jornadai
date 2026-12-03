@@ -28,7 +28,12 @@ import { generateSchedule, calculate, duration, shift } from "@/lib/journey/calc
 import { checkCompliance, legalSources, disclaimer } from "@/lib/journey/compliance";
 import { publicParameters, publicRules, saveSimulation } from "@/lib/journey/functions";
 import { downloadReport } from "@/lib/journey/report";
-import { contractualHours, resizeEmployeeNames, rosterNames } from "@/lib/journey/roster";
+import {
+  contractualHours,
+  generateRoster,
+  resizeEmployeeNames,
+  rosterCoverage,
+} from "@/lib/journey/roster";
 import { lookupPostalAddress } from "@/lib/journey/postal-address";
 import { RosterTable } from "./roster-table";
 const steps = [
@@ -94,7 +99,39 @@ export function PlannerApp() {
   });
   const factor = Number(parameters.data?.monthly_factor ?? 5);
   const rows = p.rows.length ? p.rows : generateSchedule(p);
-  const result = calculate(rows, p.hours, factor);
+  const roster = generateRoster({ ...p, rows });
+  const employeeResults = roster.map((schedule) =>
+    calculate(schedule.rows, p.hours, factor),
+  );
+  const result = employeeResults[0] ?? calculate(rows, p.hours, factor);
+  const weeklyTotals = employeeResults.map((item) => item.total);
+  const monthlyTotals = employeeResults.map((item) => item.monthly);
+  const averageTotals = employeeResults.map((item) => item.average);
+  const totalLabel = weeklyTotals.every((total) => total === weeklyTotals[0])
+    ? duration(result.total)
+    : `${duration(Math.min(...weeklyTotals))}–${duration(Math.max(...weeklyTotals))}`;
+  const monthlyLabel = monthlyTotals.every((total) => total === monthlyTotals[0])
+    ? duration(result.monthly)
+    : `${duration(Math.min(...monthlyTotals))}–${duration(Math.max(...monthlyTotals))}`;
+  const averageLabel = averageTotals.every((total) => total === averageTotals[0])
+    ? duration(result.average)
+    : `${duration(Math.min(...averageTotals))}–${duration(Math.max(...averageTotals))}`;
+  const coverage = rosterCoverage(roster, p.businessDays);
+  const previewRows = generateSchedule(p);
+  const previewRoster = generateRoster({ ...p, rows: previewRows });
+  const closedDays = Array.from({ length: 7 }, (_, day) => day).filter(
+    (day) => !p.businessDays.includes(day),
+  );
+  const distributionMessage =
+    p.businessDays.length === 5
+      ? "Como a empresa funciona cinco dias, as duas folgas da escala 5x2 ficam nos dias sem funcionamento. Para alternar folgas em dias de expediente, ajuste o funcionamento na etapa 2."
+      : p.businessDays.length === 6
+        ? `A folga de ${closedDays.map((day) => days[day]).join(" e ")} é comum; a segunda folga muda entre os funcionários para manter a cobertura.`
+        : "As duas folgas são distribuídas entre os funcionários, evitando deixar um dia de funcionamento sem cobertura.";
+  const dailyRows = Array.from({ length: 7 }, (_, day) => {
+    const working = roster.find((schedule) => !schedule.rows[day]?.off)?.rows[day];
+    return working ?? rows.find((row) => row.day === day) ?? previewRows[day]!;
+  });
   const compliance = checkCompliance({ ...p, rows }, ruleQuery.data ?? []);
   function update<K extends keyof Planner>(key: K, value: Planner[K]) {
     setP((old) => ({ ...old, [key]: value }));
@@ -276,7 +313,7 @@ export function PlannerApp() {
                     : step === 2
                       ? "Defina a carga horária prevista no contrato de trabalho."
                       : step === 3
-                        ? "Escolha as folgas e o intervalo para calcular o horário de saída."
+                        ? "Escolha a preferência de folgas e o intervalo; a escala será distribuída entre a equipe."
                         : "Confira os horários e as pendências antes de aplicar a escala."}
               </p>
             </div>
@@ -565,14 +602,14 @@ export function PlannerApp() {
               {step === 3 && (
                 <>
                   <div className="fields">
-                    <Field label="Distribuição das folgas" full>
+                    <Field label="Preferência para distribuir as folgas" full>
                       <select
                         value={p.restMode}
                         onChange={(e) => {
                           update("restMode", e.target.value);
                           update(
                             "restDays",
-                            e.target.value === "weekend"
+                            ["distributed", "weekend"].includes(e.target.value)
                               ? [5, 6]
                               : e.target.value === "sunmon"
                                 ? [0, 6]
@@ -580,16 +617,17 @@ export function PlannerApp() {
                           );
                         }}
                       >
-                        <option value="weekend">Sábado e domingo</option>
-                        <option value="sunmon">Domingo e segunda-feira</option>
-                        <option value="sunother">Domingo e outro dia</option>
-                        <option value="consecutive">Duas folgas consecutivas personalizadas</option>
+                        <option value="distributed">Distribuir automaticamente entre a equipe</option>
+                        <option value="weekend">Priorizar sábado e domingo</option>
+                        <option value="sunmon">Priorizar domingo e segunda-feira</option>
+                        <option value="sunother">Priorizar domingo e outro dia</option>
+                        <option value="consecutive">Priorizar duas folgas consecutivas</option>
                         <option value="alternating">
                           Folgas alternadas (sujeitas a validação)
                         </option>
                       </select>
                     </Field>
-                    {!["weekend", "sunmon"].includes(p.restMode) && (
+                    {!["distributed", "weekend", "sunmon"].includes(p.restMode) && (
                       <>
                         <Field label="Primeira folga">
                           <select
@@ -677,11 +715,15 @@ export function PlannerApp() {
                       />
                     </Field>
                     <Field label="Saída calculada">
-                      <input readOnly value={generateSchedule(p).find((r) => !r.off)?.end ?? "—"} />
+                      <input readOnly value={previewRows.find((r) => !r.off)?.end ?? "—"} />
                     </Field>
                   </div>
                   <div className="mt-6">
-                    <RosterTable names={rosterNames(p)} rows={generateSchedule(p)} />
+                    <RosterTable schedules={previewRoster} />
+                  </div>
+                  <div className="info-note mt-4">
+                    <Info size={16} className="shrink-0" />
+                    <p>{distributionMessage}</p>
                   </div>
                   <div className="info-note mt-6">
                     <Info size={16} className="shrink-0" />
@@ -701,24 +743,50 @@ export function PlannerApp() {
                     </div>
                     <div className="metric">
                       <span className="text-[10px] text-muted-foreground">Calculada / semana</span>
-                      <strong>{duration(result.total)}</strong>
+                      <strong>{totalLabel}</strong>
                     </div>
                     <div className="metric">
                       <span className="text-[10px] text-muted-foreground">Média / dia</span>
-                      <strong>{duration(result.average)}</strong>
+                      <strong>{averageLabel}</strong>
                     </div>
                   </div>
                   <div className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-muted-foreground">
                     <span>
-                      Mensal estimado: <b className="text-foreground">{duration(result.monthly)}</b>{" "}
+                      Mensal estimado: <b className="text-foreground">{monthlyLabel}</b>{" "}
                       (fator {factor})
                     </span>
                     <span>
-                      {duration(result.difference)}{" "}
-                      {result.difference < 0 ? "excedentes" : "faltantes"}
+                      {weeklyTotals.every((total) => total === weeklyTotals[0])
+                        ? `${duration(result.difference)} ${result.difference < 0 ? "excedentes" : "faltantes"}`
+                        : "Confira a carga individual na coluna Semana"}
                     </span>
                   </div>
-                  <RosterTable names={rosterNames(p)} rows={rows} />
+                  <RosterTable schedules={roster} />
+                  <h3 className="mb-3 mt-6 text-xs font-semibold">
+                    Cobertura por dia de funcionamento
+                  </h3>
+                  <div className="overflow-x-auto">
+                    <table className="schedule-table">
+                      <thead>
+                        <tr>
+                          <th>Dia</th>
+                          <th>Trabalhando</th>
+                          <th>De folga</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {coverage.map((day) => (
+                          <tr key={day.day}>
+                            <td>{shortDays[day.day]}</td>
+                            <td className={day.working === 0 ? "text-destructive" : "font-semibold"}>
+                              {day.working} funcionário(s)
+                            </td>
+                            <td>{day.resting} funcionário(s)</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                   <h3 className="mb-3 mt-6 text-xs font-semibold">
                     Detalhamento da jornada diária
                   </h3>
@@ -735,12 +803,12 @@ export function PlannerApp() {
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map((r) => (
+                        {dailyRows.map((r) => (
                           <tr key={r.day}>
                             <td>{shortDays[r.day]}</td>
                             {r.off ? (
                               <td colSpan={5} className="text-muted-foreground">
-                                Folga
+                                Sem jornada da equipe
                               </td>
                             ) : (
                               <>
@@ -761,11 +829,10 @@ export function PlannerApp() {
                   </div>
                   <details className="my-5">
                     <summary className="cursor-pointer text-xs font-semibold">
-                      Ajustar horários por dia
+                      Ajustar horários por dia (para quem trabalha no dia)
                     </summary>
                     <div className="mt-4 space-y-5">
                       {rows
-                        .filter((r) => !r.off)
                         .map((r) => (
                           <div key={r.day}>
                             <h3 className="mb-2 text-xs font-semibold">{days[r.day]}</h3>
@@ -845,8 +912,8 @@ export function PlannerApp() {
                       {compliance.risks.length + compliance.warnings.length})
                     </summary>
                     <p className="my-3 text-xs text-muted-foreground">
-                      Menor descanso: {duration(result.minRest)} · Maior repouso:{" "}
-                      {duration(result.maxRest)}
+                      Menor descanso: {duration(Math.min(...employeeResults.map((item) => item.minRest)))} · Maior repouso:{" "}
+                      {duration(Math.max(...employeeResults.map((item) => item.maxRest)))}
                     </p>
                     <ul className="space-y-2 text-[11px] leading-5">
                       {compliance.risks.map((w) => (
@@ -924,7 +991,7 @@ export function PlannerApp() {
                   onClick={openLead}
                   className="h-11 px-4"
                   disabled={
-                    !result.valid ||
+                    !employeeResults.every((item) => item.valid) ||
                     ruleQuery.isPending ||
                     ruleQuery.isError ||
                     parameters.isPending ||
@@ -948,10 +1015,13 @@ export function PlannerApp() {
               </p>
               <div className="week-mini">
                 {shortDays.map((d, i) => (
-                  <div key={d} className={p.restDays.includes(i) ? "off" : ""}>
+                  <div
+                    key={d}
+                    className={roster.every((schedule) => schedule.rows[i]?.off) ? "off" : ""}
+                  >
                     {d}
                     <span>
-                      {p.restDays.includes(i) ? (
+                      {roster.every((schedule) => schedule.rows[i]?.off) ? (
                         "—"
                       ) : (
                         <span className="!m-0 !h-auto">
@@ -976,7 +1046,11 @@ export function PlannerApp() {
               </div>
               <div className="summary-line">
                 <span className="text-muted-foreground">Folgas</span>
-                <strong>{p.restDays.map((d) => shortDays[d]).join(" e ")}</strong>
+                <strong>
+                  {roster.length > 1
+                    ? "Distribuídas por funcionário"
+                    : roster[0]?.restDays.map((d) => shortDays[d]).join(" e ")}
+                </strong>
               </div>
               <div className="mt-5 flex items-center gap-2 rounded bg-warning-soft px-3 py-2.5 text-[9px] font-medium text-warning">
                 <Info size={13} /> Sujeita à validação trabalhista

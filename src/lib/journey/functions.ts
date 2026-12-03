@@ -3,6 +3,7 @@ import { z } from "zod";
 import { plannerSchema } from "./model";
 import { calculate } from "./calculator";
 import { checkCompliance } from "./compliance";
+import { generateRoster, rosterCoverage } from "./roster";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 const leadSchema = z.object({
   planner: plannerSchema,
@@ -32,8 +33,16 @@ export const saveSimulation = createServerFn({ method: "POST" })
       .single();
     const { data: rules, error: rulesError } = await supabaseAdmin.from("labor_rules").select("*");
     if (rulesError) throw new Error("Não foi possível conferir as regras cadastradas.");
+    const roster = generateRoster(data.planner);
+    const monthlyFactor = Number(settings?.monthly_factor ?? 5);
     const result = {
-      ...calculate(data.planner.rows, data.planner.hours, Number(settings?.monthly_factor ?? 5)),
+      ...calculate(roster[0]?.rows ?? data.planner.rows, data.planner.hours, monthlyFactor),
+      employees: roster.map((schedule) => ({
+        name: schedule.name,
+        restDays: schedule.restDays,
+        ...calculate(schedule.rows, data.planner.hours, monthlyFactor),
+      })),
+      coverage: rosterCoverage(roster, data.planner.businessDays),
       compliance: checkCompliance(data.planner, rules ?? []),
     };
     const { data: row, error } = await supabaseAdmin

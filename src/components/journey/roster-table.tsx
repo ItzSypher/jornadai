@@ -1,12 +1,14 @@
-import { shortDays, type ScheduleRow } from "@/lib/journey/model";
+import { shortDays } from "@/lib/journey/model";
 import { duration, shift } from "@/lib/journey/calculator";
+import type { EmployeeSchedule } from "@/lib/journey/roster";
 
-export function RosterTable({ names, rows }: { names: string[]; rows: ScheduleRow[] }) {
+export function RosterTable({ schedules }: { schedules: EmployeeSchedule[] }) {
+  const days = schedules[0]?.rows ?? [];
   return (
     <div
       className="overflow-x-auto"
       role="region"
-      aria-label="Escala sugerida por funcionário"
+      aria-label="Escala individual com folgas distribuídas"
       tabIndex={0}
     >
       <table className="schedule-table">
@@ -16,31 +18,34 @@ export function RosterTable({ names, rows }: { names: string[]; rows: ScheduleRo
         <thead>
           <tr>
             <th>Funcionário</th>
-            {rows.map((r) => (
-              <th key={r.day}>{shortDays[r.day]}</th>
+            {days.map((row) => (
+              <th key={row.day}>{shortDays[row.day]}</th>
             ))}
             <th>Semana</th>
           </tr>
         </thead>
         <tbody>
-          {names.map((name, i) => (
-            <tr key={i}>
+          {schedules.map((schedule) => (
+            <tr key={schedule.name}>
               <td className="min-w-36 max-w-56 whitespace-normal break-words font-semibold">
-                {name}
+                {schedule.name}
+                <small className="mt-1 block font-normal text-muted-foreground">
+                  Folgas: {schedule.restDays.map((day) => shortDays[day]).join(" e ")}
+                </small>
               </td>
-              {rows.map((r) => (
-                <td key={r.day} className="min-w-28">
-                  {r.off ? (
-                    <span className="text-muted-foreground">Folga</span>
+              {schedule.rows.map((row) => (
+                <td key={row.day} className="min-w-28">
+                  {row.off ? (
+                    <span className="font-semibold text-muted-foreground">Folga</span>
                   ) : (
                     <>
                       <span className="block whitespace-nowrap">
-                        {r.start}–{r.end}
-                        {shift(r).end >= 1440 ? " (+1)" : ""}
+                        {row.start}–{row.end}
+                        {shift(row).end >= 1440 ? " (+1)" : ""}
                       </span>
                       <small className="block whitespace-nowrap text-muted-foreground">
-                        {r.breakMinutes > 0
-                          ? `${r.breakStart}–${shift(r).returnTime}`
+                        {row.breakMinutes > 0
+                          ? `${row.breakStart}–${shift(row).returnTime}`
                           : "Sem intervalo"}
                       </small>
                     </>
@@ -48,7 +53,7 @@ export function RosterTable({ names, rows }: { names: string[]; rows: ScheduleRo
                 </td>
               ))}
               <td className="whitespace-nowrap font-semibold">
-                {duration(rows.reduce((sum, r) => sum + shift(r).worked, 0))}
+                {duration(schedule.rows.reduce((sum, row) => sum + shift(row).worked, 0))}
               </td>
             </tr>
           ))}

@@ -1,5 +1,6 @@
 import { calculate, shift, toMinutes } from "./calculator";
 import { days, type Planner } from "./model";
+import { generateRoster, rosterCoverage } from "./roster";
 export const pendingText =
   "Enquadramento sindical pendente de confirmação. A simulação matemática não representa homologação jurídica da jornada.";
 export const disclaimer =
@@ -35,75 +36,84 @@ export type LaborRule = {
   updated_on: string;
 };
 export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
-  const result = calculate(p.rows, p.hours);
+  const schedules = generateRoster(p);
+  const results = schedules.map((schedule) => calculate(schedule.rows, p.hours));
+  const fallback = calculate(p.rows, p.hours);
   const risks: string[] = [];
   const warnings: string[] = [
     pendingText,
     "Contrato, compensação e instrumentos coletivos devem ser conferidos pelo RH ou contador.",
   ];
-  if (!result.valid)
+  if (results.some((result) => !result.valid) || (!results.length && !fallback.valid))
     risks.push(
       "Horário ou intervalo incompatível: o intervalo precisa estar dentro da jornada e a jornada efetiva deve ser positiva.",
     );
-  if (result.workingDays !== 5)
+  if (results.some((result) => result.workingDays !== 5))
     risks.push("A escala 5x2 deve ter cinco dias de trabalho e duas folgas.");
-  if (result.difference < 0)
+  if (results.some((result) => result.difference < 0))
     risks.push(
       "A jornada calculada excede a carga contratual. Avaliar horas extras ou compensação.",
     );
-  if (result.difference > 0) warnings.push("A jornada calculada é inferior à carga contratual.");
-  if (result.total > 2640)
+  if (results.some((result) => result.difference > 0))
+    warnings.push("A jornada calculada é inferior à carga contratual.");
+  if (results.some((result) => result.total > 2640))
     risks.push(
       "Total superior ao limite geral de 44 horas semanais (CF, art. 7º, XIII). Conferir regime específico.",
     );
-  if (result.minRest < 660)
+  if (results.some((result) => result.minRest < 660))
     risks.push("Descanso entre jornadas inferior a 11 horas (CLT, art. 66).");
-  if (result.maxRest < 1440)
+  if (results.some((result) => result.maxRest < 1440))
     risks.push("Não foi identificado repouso contínuo de 24 horas (CLT, art. 67).");
-  for (const row of p.rows.filter((r) => !r.off)) {
-    const s = shift(row);
-    if (s.worked > 600)
-      risks.push(
-        `${days[row.day]}: jornada acima de 10 horas. Conferir regime e limites de prorrogação (CLT, art. 59).`,
-      );
-    else if (s.worked > 480)
-      warnings.push(
-        `${days[row.day]}: jornada superior a 8h; depende de compensação válida (CF, art. 7º, XIII; CLT, art. 59).`,
-      );
-    if (s.worked > 360 && row.breakMinutes < 60)
-      warnings.push(
-        `${days[row.day]}: intervalo inferior a 1h; redução exige fundamento aplicável (CLT, arts. 71 e 611-A, III).`,
-      );
-    if (s.worked > 240 && s.worked <= 360 && row.breakMinutes < 15)
-      risks.push(
-        `${days[row.day]}: intervalo inferior a 15 minutos para jornada superior a 4h e até 6h (CLT, art. 71, §1º).`,
-      );
-    if (row.breakMinutes > 120)
-      warnings.push(
-        `${days[row.day]}: intervalo acima de 2h exige conferência documental (CLT, art. 71).`,
-      );
-    if (row.day === 6 || row.holiday)
-      warnings.push(
-        `${days[row.day]}: trabalho em domingo ou feriado exige conferência das regras da atividade e compensação.`,
-      );
-    if (!p.businessDays.includes(row.day))
-      warnings.push(`${days[row.day]}: jornada em dia sem funcionamento informado.`);
-    const business = p.dailyBusiness.find((b) => b.day === row.day);
-    if (business) {
-      let close = toMinutes(business.close);
-      const open = toMinutes(business.open);
-      if (close < open) close += 1440;
-      let start = s.start,
-        end = s.end;
-      if (start < open && close > 1440) {
-        start += 1440;
-        end += 1440;
+  if (new Set(results.map((result) => result.total)).size > 1)
+    warnings.push(
+      "Os ajustes por dia geram cargas semanais diferentes entre os funcionários; confira a coluna Semana.",
+    );
+  for (const schedule of schedules) {
+    for (const row of schedule.rows.filter((item) => !item.off)) {
+      const s = shift(row);
+      if (s.worked > 600)
+        risks.push(
+          `${days[row.day]}: jornada acima de 10 horas. Conferir regime e limites de prorrogação (CLT, art. 59).`,
+        );
+      else if (s.worked > 480)
+        warnings.push(
+          `${days[row.day]}: jornada superior a 8h; depende de compensação válida (CF, art. 7º, XIII; CLT, art. 59).`,
+        );
+      if (s.worked > 360 && row.breakMinutes < 60)
+        warnings.push(
+          `${days[row.day]}: intervalo inferior a 1h; redução exige fundamento aplicável (CLT, arts. 71 e 611-A, III).`,
+        );
+      if (s.worked > 240 && s.worked <= 360 && row.breakMinutes < 15)
+        risks.push(
+          `${days[row.day]}: intervalo inferior a 15 minutos para jornada superior a 4h e até 6h (CLT, art. 71, §1º).`,
+        );
+      if (row.breakMinutes > 120)
+        warnings.push(
+          `${days[row.day]}: intervalo acima de 2h exige conferência documental (CLT, art. 71).`,
+        );
+      if (row.day === 6 || row.holiday)
+        warnings.push(
+          `${days[row.day]}: trabalho em domingo ou feriado exige conferência das regras da atividade e compensação.`,
+        );
+      if (!p.businessDays.includes(row.day))
+        warnings.push(`${days[row.day]}: jornada em dia sem funcionamento informado.`);
+      const business = p.dailyBusiness.find((item) => item.day === row.day);
+      if (business) {
+        let close = toMinutes(business.close);
+        const open = toMinutes(business.open);
+        if (close < open) close += 1440;
+        let start = s.start,
+          end = s.end;
+        if (start < open && close > 1440) {
+          start += 1440;
+          end += 1440;
+        }
+        if (start < open || end > close)
+          warnings.push(`${days[row.day]}: jornada fora do horário de funcionamento.`);
       }
-      if (start < open || end > close)
-        warnings.push(`${days[row.day]}: jornada fora do horário de funcionamento.`);
     }
   }
-  if (result.night > 0)
+  if (results.some((result) => result.night > 0))
     warnings.push(
       "Há trabalho entre 22h e 5h. Conferir categoria, hora noturna reduzida e adicionais (CLT, art. 73); totais exibidos são horas de relógio.",
     );
@@ -111,21 +121,27 @@ export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
     warnings.push(
       "Atendimento contínuo: conferir cobertura de intervalos e folgas por outros funcionários.",
     );
+  const uncovered = rosterCoverage(schedules, p.businessDays).filter((day) => day.working === 0);
+  if (uncovered.length)
+    warnings.push(
+      `Cobertura sem funcionário em ${uncovered.map((day) => days[day.day]).join(", ")}. Ajuste a equipe ou os dias de funcionamento.`,
+    );
   if (p.regime !== "CLT")
     warnings.push("Regime diferente de CLT: referências gerais podem não se aplicar.");
   if (p.restMode === "alternating")
     warnings.push(
       "Folgas alternadas: a semana exibida não valida a rotação; conferir todas as semanas e permissões aplicáveis.",
     );
+  const activeRows = schedules.flatMap((schedule) => schedule.rows.filter((row) => !row.off));
   for (const rule of rules) {
     const v =
       rule.kind === "weekly_max"
-        ? result.total
+        ? Math.max(...results.map((result) => result.total))
         : rule.kind === "daily_max"
-          ? Math.max(...p.rows.map((r) => shift(r).worked))
+          ? Math.max(...activeRows.map((row) => shift(row).worked))
           : rule.kind === "rest_min"
-            ? result.minRest
-            : Math.min(...p.rows.filter((r) => !r.off).map((r) => r.breakMinutes));
+            ? Math.min(...results.map((result) => result.minRest))
+            : Math.min(...activeRows.map((row) => row.breakMinutes));
     if (
       (rule.kind.endsWith("max") && v > rule.minutes) ||
       (rule.kind.endsWith("min") && v < rule.minutes)

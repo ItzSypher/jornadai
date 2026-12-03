@@ -1,7 +1,7 @@
-import { rosterNames } from "./roster";
+import { generateRoster, rosterCoverage } from "./roster";
 import type { Planner } from "./model";
 import { days, shortDays } from "./model";
-import { calculate, duration, shift } from "./calculator";
+import { calculate, duration, generateSchedule, shift } from "./calculator";
 import { checkCompliance, disclaimer, legalSources } from "./compliance";
 
 /** A4 print report: the computed analysis first, then a full-width named roster. */
@@ -17,10 +17,32 @@ export async function createReport(
     import("jspdf-autotable"),
   ]);
   const doc = new jsPDF({ format: "a4", orientation: "portrait" });
-  const result = calculate(p.rows, p.hours, monthlyFactor);
-  const compliance = verified ?? checkCompliance(p);
-  const rows = [...p.rows].sort((a, b) => a.day - b.day);
-  const names = rosterNames(p);
+  const template = p.rows.length === 7 ? p.rows : generateSchedule(p);
+  const schedules = generateRoster({ ...p, rows: template });
+  const employeeResults = schedules.map((schedule) =>
+    calculate(schedule.rows, p.hours, monthlyFactor),
+  );
+  const result = employeeResults[0] ?? calculate(template, p.hours, monthlyFactor);
+  const compliance = verified ?? checkCompliance({ ...p, rows: template });
+  const rows = [...template].sort((a, b) => a.day - b.day);
+  const weeklyTotals = employeeResults.map((item) => item.total);
+  const monthlyTotals = employeeResults.map((item) => item.monthly);
+  const averageTotals = employeeResults.map((item) => item.average);
+  const totalLabel = weeklyTotals.every((total) => total === weeklyTotals[0])
+    ? duration(result.total)
+    : `${duration(Math.min(...weeklyTotals))} a ${duration(Math.max(...weeklyTotals))}`;
+  const monthlyLabel = monthlyTotals.every((total) => total === monthlyTotals[0])
+    ? duration(result.monthly)
+    : `${duration(Math.min(...monthlyTotals))} a ${duration(Math.max(...monthlyTotals))}`;
+  const averageLabel = averageTotals.every((total) => total === averageTotals[0])
+    ? duration(result.average)
+    : `${duration(Math.min(...averageTotals))} a ${duration(Math.max(...averageTotals))}`;
+  const coverage = rosterCoverage(schedules, p.businessDays);
+  const uncovered = coverage.filter((day) => day.working === 0);
+  const dailyRows = Array.from({ length: 7 }, (_, day) => {
+    const working = schedules.find((schedule) => !schedule.rows[day]?.off)?.rows[day];
+    return working ?? rows.find((row) => row.day === day) ?? schedules[0]!.rows[day]!;
+  });
   const ink: [number, number, number] = [34, 34, 32];
   const gold: [number, number, number] = [191, 157, 82];
   const paper: [number, number, number] = [255, 255, 255];
@@ -115,7 +137,7 @@ export async function createReport(
       ],
       [
         "Equipe / contrato",
-        `${names.length} funcionário(s) | ${p.hours}h semanais por funcionário`,
+        `${schedules.length} funcionário(s) | ${p.hours}h semanais por funcionário`,
       ],
     ],
     { fontSize: 8.5, firstWidth: 43 },
@@ -124,46 +146,63 @@ export async function createReport(
   table(
     ["Resultado calculado", "Por funcionário"],
     [
-      ["Jornada contratual / calculada", `${p.hours}h00 / ${duration(result.total)} por semana`],
+      ["Jornada contratual / calculada", `${p.hours}h00 / ${totalLabel} por semana`],
       [
         "Diferença para o contrato",
-        result.difference === 0
-          ? "0h00 - carga contratual atendida no cálculo"
-          : `${duration(result.difference)} ${result.difference < 0 ? "excedentes" : "faltantes"}`,
+        weeklyTotals.every((total) => total === weeklyTotals[0])
+          ? result.difference === 0
+            ? "0h00 - carga contratual atendida no cálculo"
+            : `${duration(result.difference)} ${result.difference < 0 ? "excedentes" : "faltantes"}`
+          : "As cargas variam conforme os ajustes por dia; consulte a coluna Semana da escala.",
       ],
       [
         "Dias de trabalho / folgas",
-        `${result.workingDays} dias de trabalho | ${result.offDays.map((d) => days[d]).join(" e ")}`,
+        schedules.length > 1
+          ? "5 dias de trabalho por funcionário | folgas distribuídas na escala individual"
+          : `${result.workingDays} dias de trabalho | ${result.offDays.map((d) => days[d]).join(" e ")}`,
       ],
       [
         "Média diária / mensal estimada",
-        `${duration(result.average)} / ${duration(result.monthly)} (fator ${monthlyFactor}; não é divisor salarial)`,
+        `${averageLabel} / ${monthlyLabel} (fator ${monthlyFactor}; não é divisor salarial)`,
       ],
       [
         "Descanso entre jornadas / repouso semanal",
-        `${duration(result.minRest)} mínimo / ${duration(result.maxRest)} maior repouso contínuo`,
+        `${duration(Math.min(...employeeResults.map((item) => item.minRest)))} mínimo / ${duration(Math.max(...employeeResults.map((item) => item.maxRest)))} maior repouso contínuo`,
       ],
-      ["Trabalho noturno (horas de relógio)", duration(result.night)],
+      [
+        "Trabalho noturno (horas de relógio)",
+        `${duration(Math.min(...employeeResults.map((item) => item.night)))} a ${duration(Math.max(...employeeResults.map((item) => item.night)))}`,
+      ],
     ],
     { fontSize: 8.5, firstWidth: 70 },
   );
 
   table(
     ["Dia", "Entrada", "Intervalo", "Retorno", "Saída", "Efetiva"],
-    rows.map((r) => {
-      const s = shift(r);
-      return r.off
-        ? [days[r.day] ?? "", "Folga", "-", "-", "-", "0h00"]
+    dailyRows.map((row) => {
+      const s = shift(row);
+      return row.off
+        ? [days[row.day] ?? "", "Sem jornada da equipe", "-", "-", "-", "0h00"]
         : [
-            days[r.day] ?? "",
-            r.start,
-            r.breakMinutes > 0 ? `${r.breakStart} (${r.breakMinutes} min)` : "Sem intervalo",
-            r.breakMinutes > 0 ? s.returnTime : "-",
-            `${r.end}${s.end >= 1440 ? " (+1 dia)" : ""}`,
+            days[row.day] ?? "",
+            row.start,
+            row.breakMinutes > 0 ? `${row.breakStart} (${row.breakMinutes} min)` : "Sem intervalo",
+            row.breakMinutes > 0 ? s.returnTime : "-",
+            `${row.end}${s.end >= 1440 ? " (+1 dia)" : ""}`,
             duration(s.worked),
           ];
     }),
     { fontSize: 8.5, firstWidth: 32 },
+  );
+
+  table(
+    ["Dia de funcionamento", "Trabalhando", "De folga"],
+    coverage.map((day) => [
+      days[day.day] ?? "",
+      `${day.working} funcionário(s)${day.working === 0 ? " - SEM COBERTURA" : ""}`,
+      `${day.resting} funcionário(s)`,
+    ]),
+    { fontSize: 8.5, firstWidth: 70 },
   );
 
   table(
@@ -199,22 +238,24 @@ export async function createReport(
     [
       [
         p.company || "Não informada",
-        `${duration(result.total)} calculadas | contrato ${p.hours}h`,
-        result.offDays.map((d) => days[d]).join(" e "),
+        `${totalLabel} calculadas | contrato ${p.hours}h`,
+        schedules.length > 1
+          ? "Distribuídas individualmente na tabela abaixo"
+          : result.offDays.map((d) => days[d]).join(" e "),
       ],
     ],
     { fontSize: 9 },
   );
   table(
-    ["Funcionário", ...rows.map((r) => shortDays[r.day] ?? ""), "Semana"],
-    names.map((name) => [
-      name,
-      ...rows.map((r) =>
-        r.off
+    ["Funcionário", ...rows.map((row) => shortDays[row.day] ?? ""), "Semana"],
+    schedules.map((schedule, index) => [
+      schedule.name,
+      ...schedule.rows.map((row) =>
+        row.off
           ? "FOLGA"
-          : `${r.start} - ${r.end}${shift(r).end >= 1440 ? " (+1)" : ""}\n${r.breakMinutes > 0 ? `Pausa\n${r.breakStart} - ${shift(r).returnTime}` : "Sem intervalo"}\n${duration(shift(r).worked)} efetivas`,
+          : `${row.start} - ${row.end}${shift(row).end >= 1440 ? " (+1)" : ""}\n${row.breakMinutes > 0 ? `Pausa\n${row.breakStart} - ${shift(row).returnTime}` : "Sem intervalo"}\n${duration(shift(row).worked)} efetivas`,
       ),
-      duration(result.total),
+      duration(employeeResults[index]?.total ?? 0),
     ]),
     { fontSize: 9, firstWidth: 40 },
   );
@@ -222,7 +263,10 @@ export async function createReport(
     ["Observações da escala"],
     [
       [
-        "Horários correspondem à semana simulada. (+1) indica saída no dia seguinte. Intervalos não integram a jornada efetiva. A escala nominal repete os horários simulados para a equipe; não valida cobertura ou rotação de folgas.",
+        `Horários correspondem à semana simulada. (+1) indica saída no dia seguinte. Intervalos não integram a jornada efetiva. As folgas estão distribuídas por funcionário; a tabela de cobertura indica a equipe disponível em cada dia. ${uncovered.length ? `Sem cobertura: ${uncovered.map((day) => days[day.day]).join(", ")}.` : "Todos os dias de funcionamento têm ao menos um funcionário escalado."}`,
+      ],
+      [
+        "A distribuição apresentada é fixa nesta semana e não representa rodízio automático entre semanas.",
       ],
       [`${compliance.status === "red" ? "Há riscos identificados na análise. " : ""}${disclaimer}`],
     ],
