@@ -1,9 +1,11 @@
 import { rosterNames } from "./roster";
 import type { Planner } from "./model";
-import { days } from "./model";
+import { days, shortDays } from "./model";
 import { calculate, duration, shift } from "./calculator";
 import { checkCompliance, disclaimer, legalSources } from "./compliance";
-export async function downloadReport(
+
+/** A4 print report: the computed analysis first, then a full-width named roster. */
+export async function createReport(
   p: Planner,
   id: string,
   date: string,
@@ -14,164 +16,244 @@ export async function downloadReport(
     import("jspdf"),
     import("jspdf-autotable"),
   ]);
-  const doc = new jsPDF();
-  const result = calculate(p.rows, p.hours, monthlyFactor),
-    compliance = verified ?? checkCompliance(p);
-  const ink: [number, number, number] = [34, 34, 32],
-    gold: [number, number, number] = [191, 157, 82];
-  doc.setFillColor(...ink);
-  doc.rect(0, 0, 210, 297, "F");
-  doc.setTextColor(...gold);
-  doc.setFont("times", "bold");
-  doc.setFontSize(42);
-  doc.text("MOURA", 22, 54);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(10);
-  doc.text("ASSESSORIA EMPRESARIAL", 23, 65);
-  doc.setDrawColor(...gold);
-  doc.line(22, 85, 188, 85);
-  doc.setTextColor(255);
-  doc.setFontSize(27);
-  doc.text("Planejamento de jornada", 22, 114);
-  doc.text("Escala 5x2", 22, 129);
-  doc.setFontSize(11);
-  doc.text(doc.splitTextToSize(p.company || "Empresa não informada", 166), 22, 155);
-  doc.text(`Equipe: ${rosterNames(p).length} funcionário(s)`, 22, 178);
-  doc.setTextColor(...gold);
-  doc.text("RELATÓRIO DE SIMULAÇÃO", 22, 231);
-  doc.setTextColor(220);
-  doc.setFontSize(9);
-  doc.text(`Simulação: ${id}`, 22, 247);
-  doc.text(`Emissão: ${new Date(date).toLocaleString("pt-BR")}`, 22, 257);
-  doc.text("moura.app.br", 22, 279);
-  doc.addPage();
-  doc.setTextColor(...ink);
-  doc.setFontSize(19);
-  doc.text("Diagnóstico da jornada", 18, 25);
-  autoTable(doc, {
-    startY: 35,
-    theme: "plain",
-    body: [
-      ["Empresa", p.company || "Não informada"],
-      ["Atividade", p.activity || "Não informada"],
+  const doc = new jsPDF({ format: "a4", orientation: "portrait" });
+  const result = calculate(p.rows, p.hours, monthlyFactor);
+  const compliance = verified ?? checkCompliance(p);
+  const rows = [...p.rows].sort((a, b) => a.day - b.day);
+  const names = rosterNames(p);
+  const ink: [number, number, number] = [34, 34, 32];
+  const gold: [number, number, number] = [191, 157, 82];
+  const paper: [number, number, number] = [255, 255, 255];
+  const line: [number, number, number] = [190, 190, 185];
+  let y = 0;
+  const headedPages = new Set<number>();
+
+  function header(title: string) {
+    const pageNumber = doc.getCurrentPageInfo().pageNumber;
+    if (headedPages.has(pageNumber)) return;
+    headedPages.add(pageNumber);
+    const width = doc.internal.pageSize.getWidth();
+    doc.setTextColor(...ink);
+    doc.setFont("times", "bold");
+    doc.setFontSize(23);
+    doc.text("MOURA", 14, 17);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.text("ASSESSORIA EMPRESARIAL", 14, 23);
+    doc.text("moura.app.br", width - 14, 17, { align: "right" });
+    doc.setDrawColor(...gold);
+    doc.setLineWidth(0.6);
+    doc.line(14, 28, width - 14, 28);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(16);
+    doc.text(title, 14, 38);
+    y = 44;
+  }
+
+  // Every block follows the preceding table, including automatic page breaks.
+  function table(
+    head: string[],
+    body: string[][],
+    options: { fontSize?: number; firstWidth?: number } = {},
+  ) {
+    if (y > doc.internal.pageSize.getHeight() - 45) {
+      const landscape = doc.internal.pageSize.getWidth() > 220;
+      doc.addPage("a4", landscape ? "landscape" : "portrait");
+      header(landscape ? "Escala sugerida por funcionário" : "Resultado da análise de jornada 5x2");
+    }
+    autoTable(doc, {
+      startY: y,
+      head: [head],
+      body,
+      theme: "grid",
+      margin: { left: 14, right: 14, top: 44, bottom: 18 },
+      styles: {
+        font: "helvetica",
+        fontSize: options.fontSize ?? 9,
+        cellPadding: 2.4,
+        textColor: ink,
+        fillColor: paper,
+        lineColor: line,
+        lineWidth: 0.15,
+        overflow: "linebreak",
+        valign: "middle",
+      },
+      headStyles: { fillColor: paper, textColor: ink, fontStyle: "bold" },
+      columnStyles: options.firstWidth ? { 0: { cellWidth: options.firstWidth } } : {},
+      rowPageBreak: "avoid",
+      didDrawPage: () => {
+        if (doc.internal.pageSize.getWidth() < 220) header("Resultado da análise de jornada 5x2");
+        else header("Escala sugerida por funcionário");
+      },
+    });
+    const finalY = (doc as typeof doc & { lastAutoTable?: { finalY: number } }).lastAutoTable
+      ?.finalY;
+    y = (finalY ?? y) + 5;
+  }
+
+  header("Resultado da análise de jornada 5x2");
+  const address = [
+    p.street,
+    p.addressNumber,
+    p.neighborhood,
+    [p.city, p.state].filter(Boolean).join(" / "),
+    p.cep,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  table(
+    ["Identificação", "Informações fornecidas"],
+    [
       [
-        "CEP / endereço",
-        `${p.cep || "Não informado"} | ${p.street || "Não informado"}, ${p.addressNumber || "s/n"} | ${p.neighborhood || ""}`,
+        "Empresa / atividade",
+        [p.company || "Não informada", p.activity].filter(Boolean).join(" | "),
       ],
-      ["Localidade", `${p.city} / ${p.state}`],
-      ["Responsável", `${p.responsible} | ${p.email} | ${p.phone}`],
-      ["Funcionários", rosterNames(p).join("; ")],
-      ["Jornada contratual", `${p.hours}h semanais`],
-      ["Carga contratual / calculada", `${p.hours}h / ${duration(result.total)}`],
+      ...(address ? [["Endereço", address]] : []),
       [
-        "Média por dia / mensal estimada",
+        "Responsável / contato",
+        [p.responsible, p.email, p.phone].filter(Boolean).join(" | ") || "Não informado",
+      ],
+      [
+        "Equipe / contrato",
+        `${names.length} funcionário(s) | ${p.hours}h semanais por funcionário`,
+      ],
+    ],
+    { fontSize: 8.5, firstWidth: 43 },
+  );
+
+  table(
+    ["Resultado calculado", "Por funcionário"],
+    [
+      ["Jornada contratual / calculada", `${p.hours}h00 / ${duration(result.total)} por semana`],
+      [
+        "Diferença para o contrato",
+        result.difference === 0
+          ? "0h00 - carga contratual atendida no cálculo"
+          : `${duration(result.difference)} ${result.difference < 0 ? "excedentes" : "faltantes"}`,
+      ],
+      [
+        "Dias de trabalho / folgas",
+        `${result.workingDays} dias de trabalho | ${result.offDays.map((d) => days[d]).join(" e ")}`,
+      ],
+      [
+        "Média diária / mensal estimada",
         `${duration(result.average)} / ${duration(result.monthly)} (fator ${monthlyFactor}; não é divisor salarial)`,
       ],
       [
-        "Diferença",
-        `${duration(result.difference)} ${result.difference < 0 ? "excedentes" : "faltantes"}`,
+        "Descanso entre jornadas / repouso semanal",
+        `${duration(result.minRest)} mínimo / ${duration(result.maxRest)} maior repouso contínuo`,
       ],
+      ["Trabalho noturno (horas de relógio)", duration(result.night)],
     ],
-    styles: { fontSize: 9, cellPadding: 3 },
-    columnStyles: { 0: { fontStyle: "bold", cellWidth: 67 } },
-    margin: { left: 18, right: 18 },
-  });
-  doc.addPage();
-  doc.setFontSize(19);
-  doc.text("Escala sugerida por funcionário", 18, 25);
-  autoTable(doc, {
-    startY: 36,
-    head: [["Funcionário", ...p.rows.map((r) => days[r.day]?.slice(0, 3) ?? ""), "Semana"]],
-    body: rosterNames(p).map((name) => [
-      name,
-      ...p.rows.map((r) =>
-        r.off
-          ? "Folga"
-          : `${r.start}–${r.end}${shift(r).end >= 1440 ? " (+1)" : ""}\n${r.breakMinutes > 0 ? `Intervalo: ${r.breakStart}–${shift(r).returnTime}` : "Sem intervalo"}`,
-      ),
-      duration(result.total),
-    ]),
-    headStyles: { fillColor: ink, textColor: 255 },
-    styles: { fontSize: 7, cellPadding: 2 },
-    columnStyles: { 0: { cellWidth: 30 } },
-    margin: { left: 10, right: 10 },
-  });
-  doc.addPage();
-  doc.setFontSize(19);
-  doc.text("Quadro semanal proposto", 18, 25);
-  autoTable(doc, {
-    startY: 36,
-    head: [["Dia", "Entrada", "Intervalo", "Retorno", "Saída", "Efetiva"]],
-    body: p.rows.map((r) => {
+    { fontSize: 8.5, firstWidth: 70 },
+  );
+
+  table(
+    ["Dia", "Entrada", "Intervalo", "Retorno", "Saída", "Efetiva"],
+    rows.map((r) => {
       const s = shift(r);
       return r.off
-        ? [days[r.day] ?? "", "Folga", "—", "—", "—", "—"]
+        ? [days[r.day] ?? "", "Folga", "-", "-", "-", "0h00"]
         : [
             days[r.day] ?? "",
             r.start,
-            `${r.breakStart} (${r.breakMinutes}min)`,
-            s.returnTime,
+            r.breakMinutes > 0 ? `${r.breakStart} (${r.breakMinutes} min)` : "Sem intervalo",
+            r.breakMinutes > 0 ? s.returnTime : "-",
             `${r.end}${s.end >= 1440 ? " (+1 dia)" : ""}`,
             duration(s.worked),
           ];
     }),
-    headStyles: { fillColor: ink, textColor: 255 },
-    styles: { fontSize: 9, cellPadding: 4 },
-    margin: { left: 18, right: 18 },
-  });
-  doc.setFontSize(12);
-  doc.text("Demonstrativo matemático", 18, 145);
-  doc.setFontSize(10);
-  doc.text(
-    [
-      "Jornada efetiva = saída - entrada - intervalo não trabalhado.",
-      `Total semanal = soma das jornadas efetivas = ${duration(result.total)}.`,
-      `Descanso mínimo entre jornadas: ${duration(result.minRest)}.`,
-      `Maior repouso contínuo semanal: ${duration(result.maxRest)}.`,
-      `Tempo noturno de relógio: ${duration(result.night)}.`,
-      `Folgas: ${result.offDays.map((d) => days[d]).join(" e ")}.`,
-    ],
-    18,
-    158,
-    { lineHeightFactor: 1.6 },
+    { fontSize: 8.5, firstWidth: 32 },
   );
-  doc.addPage();
-  doc.setFontSize(19);
-  doc.text("Conferência e pendências", 18, 25);
-  autoTable(doc, {
-    startY: 36,
-    head: [["Classificação", "Observação"]],
-    body: [
+
+  table(
+    ["Conclusão da análise", "Alertas e providências"],
+    [
+      [
+        compliance.status === "red"
+          ? "Risco ou incompatibilidade identificado"
+          : "Conferência documental pendente",
+        compliance.status === "red"
+          ? "Revisar os riscos abaixo antes de aplicar a escala."
+          : "A simulação permanece sujeita à validação contratual e sindical.",
+      ],
       ...compliance.risks.map((text) => ["RISCO", text]),
       ...compliance.warnings.map((text) => ["CONFERIR", text]),
     ],
-    headStyles: { fillColor: ink },
-    styles: { fontSize: 9, cellPadding: 4 },
-    margin: { left: 18, right: 18 },
-  });
-  doc.addPage();
-  doc.setFontSize(19);
-  doc.text("Referências e ressalvas", 18, 25);
-  autoTable(doc, {
-    startY: 36,
-    head: [["Referência normativa", "Fonte e registro"]],
-    body: legalSources.map((s) => [
-      s.reference,
-      `${s.url}\nReferência registrada em ${s.updated}.\n${s.notes}`,
+    { fontSize: 8, firstWidth: 43 },
+  );
+
+  table(
+    ["Referências e limites", "Registro"],
+    [
+      ...legalSources.map((s) => [s.reference, `${s.url}\nRegistro: ${s.updated}. ${s.notes}`]),
+      ["Ressalva", `${disclaimer} Não constitui homologação jurídica ou cálculo de remuneração.`],
+    ],
+    { fontSize: 7.5, firstWidth: 43 },
+  );
+
+  doc.addPage("a4", "landscape");
+  header("Escala sugerida por funcionário");
+  table(
+    ["Empresa", "Jornada semanal por funcionário", "Folgas"],
+    [
+      [
+        p.company || "Não informada",
+        `${duration(result.total)} calculadas | contrato ${p.hours}h`,
+        result.offDays.map((d) => days[d]).join(" e "),
+      ],
+    ],
+    { fontSize: 9 },
+  );
+  table(
+    ["Funcionário", ...rows.map((r) => shortDays[r.day] ?? ""), "Semana"],
+    names.map((name) => [
+      name,
+      ...rows.map((r) =>
+        r.off
+          ? "FOLGA"
+          : `${r.start} - ${r.end}${shift(r).end >= 1440 ? " (+1)" : ""}\n${r.breakMinutes > 0 ? `Pausa\n${r.breakStart} - ${shift(r).returnTime}` : "Sem intervalo"}\n${duration(shift(r).worked)} efetivas`,
+      ),
+      duration(result.total),
     ]),
-    headStyles: { fillColor: ink },
-    styles: { fontSize: 9, cellPadding: 5 },
-    margin: { left: 18, right: 18 },
-  });
-  doc.setFontSize(10);
-  doc.text(doc.splitTextToSize(disclaimer, 174), 18, 205, { lineHeightFactor: 1.6 });
-  doc.text("Não constitui homologação jurídica ou cálculo de remuneração.", 18, 250);
-  for (let page = 2; page <= doc.getNumberOfPages(); page++) {
+    { fontSize: 9, firstWidth: 40 },
+  );
+  table(
+    ["Observações da escala"],
+    [
+      [
+        "Horários correspondem à semana simulada. (+1) indica saída no dia seguinte. Intervalos não integram a jornada efetiva. A escala nominal repete os horários simulados para a equipe; não valida cobertura ou rotação de folgas.",
+      ],
+      [`${compliance.status === "red" ? "Há riscos identificados na análise. " : ""}${disclaimer}`],
+    ],
+    { fontSize: 8 },
+  );
+
+  const emitted = new Date(date).toLocaleString("pt-BR");
+  const pageCount = doc.getNumberOfPages();
+  for (let page = 1; page <= pageCount; page++) {
     doc.setPage(page);
-    doc.setTextColor(130);
-    doc.setFontSize(8);
-    doc.text("MOURA ASSESSORIA EMPRESARIAL • moura.app.br", 18, 286);
-    doc.text(`${page} / ${doc.getNumberOfPages()}`, 185, 286);
+    const width = doc.internal.pageSize.getWidth();
+    const height = doc.internal.pageSize.getHeight();
+    doc.setDrawColor(...line);
+    doc.setLineWidth(0.15);
+    doc.line(14, height - 14, width - 14, height - 14);
+    doc.setTextColor(...ink);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7);
+    doc.text(`Simulação ${id} | Emissão ${emitted}`, 14, height - 9);
+    doc.text(`${page} / ${pageCount}`, width - 14, height - 9, { align: "right" });
   }
+  return doc;
+}
+
+export async function downloadReport(
+  p: Planner,
+  id: string,
+  date: string,
+  monthlyFactor = 5,
+  verified?: ReturnType<typeof checkCompliance>,
+) {
+  const doc = await createReport(p, id, date, monthlyFactor, verified);
   doc.save(`Moura-escala-5x2-${id.slice(0, 8)}.pdf`);
 }

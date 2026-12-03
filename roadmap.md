@@ -9,3 +9,5 @@
 - [x] WhatsApp comercial — configurado conforme número informado, com código do Brasil.
 - [ ] Primeiro administrador — e-mail recebido; aguarda criação/confirmação da conta para atribuir permissão.
 - [x] Publicação solicitada em https://jornada-compasso-perfeito.lovable.app; disponibilidade depende da conclusão da implantação.
+
+- [x] PDF para impressão com análise em primeiro plano e escala nominal ampliada; download real com dois funcionários e 40h, três páginas inspecionadas, 19 testes aprovados.

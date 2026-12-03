@@ -37,3 +37,5 @@ use the editor.
 - Require server-validated consent before privileged insertion of public simulation leads; never expose private simulations to anonymous clients.
 - Authorize administration through the protected user_roles table on every server operation; new accounts never receive admin privileges automatically.
 - Collective agreements are documentary records, not automatically matched or approved from CNAE alone; public results retain legal-validation pending status.
+
+- Generate print PDFs with flowing table pagination, analysis before a landscape nominal roster, and white backgrounds; this keeps results readable without fixed-position overlaps.
