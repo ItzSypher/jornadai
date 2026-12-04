@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, CalendarDays, Clock3, FileCheck2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Header, Footer, TechnologyContact } from "@/components/journey/shared";
+import { Header, Footer, TechnologyContact, BrandName } from "@/components/journey/shared";
 import team from "@/assets/team.asset.json";
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -35,7 +35,7 @@ function Presentation() {
           <div className="presentation-shade" />
           <div className="page-wrap presentation-copy">
             <p className="mb-5 text-xs font-semibold text-gold">JORNADA ORGANIZADA. EQUIPE EM SINTONIA.</p>
-            <h1>JORNAD<span className="text-gold">AI</span></h1>
+            <h1><BrandName /></h1>
             <p className="presentation-tagline">o seu gerenciador de jornada</p>
             <p className="presentation-description">Mais clareza para organizar os horários, distribuir as folgas e planejar a jornada da sua equipe.</p>
             <Button asChild className="mt-8 h-12 px-7">

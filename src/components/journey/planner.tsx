@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Header, Footer, Field, Choice } from "./shared";
+import { Header, Footer, Field, Choice, BrandName } from "./shared";
 import { initialPlanner, days, shortDays, type Planner } from "@/lib/journey/model";
 import { generateSchedule, calculate, duration, shift } from "@/lib/journey/calculator";
 import { checkCompliance, legalSources, disclaimer } from "@/lib/journey/compliance";
@@ -251,7 +251,7 @@ export function PlannerApp() {
               ESCALA 5×2
             </div>
             <h1 className="headline">
-              JORNAD<span className="text-gold">AI</span> <span className="text-muted-foreground">· Escala 5×2</span>
+              <BrandName /> <span className="text-muted-foreground">· Escala 5×2</span>
             </h1>
             <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
               o seu gerenciador de jornada
@@ -1166,7 +1166,7 @@ export function PlannerApp() {
       <Footer />
       <Dialog open={leadOpen} onOpenChange={setLeadOpen}>
         <DialogContent className="max-w-md">
-          <DialogTitle>JORNAD<span className="text-gold">AI</span> · Seu relatório de escala 5×2</DialogTitle>
+          <DialogTitle><BrandName /> · Seu relatório de escala 5×2</DialogTitle>
           <DialogDescription>
             Informe seu contato para identificar o relatório e autorize o registro da simulação pela
             Moura.

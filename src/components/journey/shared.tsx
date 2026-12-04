@@ -1,13 +1,21 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, LockKeyhole, ShieldCheck, CalendarClock, MessageCircle } from "lucide-react";
+import { ArrowUpRight, LockKeyhole, ShieldCheck, CalendarClock, MessageCircle, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
+export function BrandName() {
+  return (
+    <span className="inline-flex items-center gap-[0.16em] whitespace-nowrap">
+      <span>JORNAD<span className="text-gold underline decoration-[0.06em] underline-offset-[0.12em]">AI</span></span>
+      <Bot className="h-[0.65em] w-[0.65em] shrink-0 text-gold" aria-hidden="true" strokeWidth={1.8} />
+    </span>
+  );
+}
 export function Brand() {
   return (
     <div className="flex items-center gap-3">
       <CalendarClock className="brand-mark" aria-hidden="true" />
       <div className="brand">
-        JORNAD<span className="text-gold">AI</span><small>o seu gerenciador de jornada</small>
+        <BrandName /><small>o seu gerenciador de jornada</small>
       </div>
     </div>
   );
@@ -40,7 +48,7 @@ export function Footer() {
       <div className="page-wrap flex flex-wrap items-center justify-between gap-4">
         <div>
           <strong className="text-foreground">MOURA ASSESSORIA EMPRESARIAL</strong>
-          <p className="mt-2">JORNAD<span className="text-gold">AI</span> · Titularidade e criação: Moura Assessoria Empresarial</p>
+          <p className="mt-2"><BrandName /> · Titularidade e criação: Moura Assessoria Empresarial</p>
           <p className="mt-2">
             Contabilidade · Assessoria Empresarial · Gestão · Consultoria Trabalhista
           </p>
