@@ -251,7 +251,7 @@ export function PlannerApp() {
               ESCALA 5×2
             </div>
             <h1 className="headline">
-              JORNADAI <span className="text-muted-foreground">· Escala 5×2</span>
+              JORNAD<span className="text-gold">AI</span> <span className="text-muted-foreground">· Escala 5×2</span>
             </h1>
             <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
               o seu gerenciador de jornada
@@ -1166,7 +1166,7 @@ export function PlannerApp() {
       <Footer />
       <Dialog open={leadOpen} onOpenChange={setLeadOpen}>
         <DialogContent className="max-w-md">
-          <DialogTitle>JORNADAI · Seu relatório de escala 5×2</DialogTitle>
+          <DialogTitle>JORNAD<span className="text-gold">AI</span> · Seu relatório de escala 5×2</DialogTitle>
           <DialogDescription>
             Informe seu contato para identificar o relatório e autorize o registro da simulação pela
             Moura.

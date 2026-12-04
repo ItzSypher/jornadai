@@ -35,7 +35,7 @@ function Presentation() {
           <div className="presentation-shade" />
           <div className="page-wrap presentation-copy">
             <p className="mb-5 text-xs font-semibold text-gold">JORNADA ORGANIZADA. EQUIPE EM SINTONIA.</p>
-            <h1>JORNADAI</h1>
+            <h1>JORNAD<span className="text-gold">AI</span></h1>
             <p className="presentation-tagline">o seu gerenciador de jornada</p>
             <p className="presentation-description">Mais clareza para organizar os horários, distribuir as folgas e planejar a jornada da sua equipe.</p>
             <Button asChild className="mt-8 h-12 px-7">

@@ -7,7 +7,7 @@ export function Brand() {
     <div className="flex items-center gap-3">
       <CalendarClock className="brand-mark" aria-hidden="true" />
       <div className="brand">
-        JORNADAI<small>o seu gerenciador de jornada</small>
+        JORNAD<span className="text-gold">AI</span><small>o seu gerenciador de jornada</small>
       </div>
     </div>
   );
@@ -40,7 +40,7 @@ export function Footer() {
       <div className="page-wrap flex flex-wrap items-center justify-between gap-4">
         <div>
           <strong className="text-foreground">MOURA ASSESSORIA EMPRESARIAL</strong>
-          <p className="mt-2">JORNADAI · Titularidade e criação: Moura Assessoria Empresarial</p>
+          <p className="mt-2">JORNAD<span className="text-gold">AI</span> · Titularidade e criação: Moura Assessoria Empresarial</p>
           <p className="mt-2">
             Contabilidade · Assessoria Empresarial · Gestão · Consultoria Trabalhista
           </p>

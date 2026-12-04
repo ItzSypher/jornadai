@@ -64,7 +64,11 @@ export async function createReport(
     doc.setTextColor(...ink);
     doc.setFont("times", "bold");
     doc.setFontSize(23);
-    doc.text("JORNADAI", 14, 17);
+    doc.text("JORNAD", 14, 17);
+    const aiPosition = 14 + doc.getTextWidth("JORNAD");
+    doc.setTextColor(...gold);
+    doc.text("AI", aiPosition, 17);
+    doc.setTextColor(...ink);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.text("o seu gerenciador de jornada", 14, 23);
