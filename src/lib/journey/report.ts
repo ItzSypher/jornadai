@@ -3,6 +3,8 @@ import type { Planner } from "./model";
 import { days, shortDays } from "./model";
 import { calculate, calculateCycleRest, duration, generateSchedule, shift } from "./calculator";
 import { checkCompliance, disclaimer, legalSources } from "./compliance";
+import { businessLabel } from "./business";
+import { downloadBlob } from "../download";
 
 /** A4 print report: the computed analysis first, then a full-width named roster. */
 export async function createReport(
@@ -62,10 +64,10 @@ export async function createReport(
     doc.setTextColor(...ink);
     doc.setFont("times", "bold");
     doc.setFontSize(23);
-    doc.text("MOURA", 14, 17);
+    doc.text("JORNADAI", 14, 17);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
-    doc.text("ASSESSORIA EMPRESARIAL", 14, 23);
+    doc.text("o seu gerenciador de jornada", 14, 23);
     doc.text("moura.app.br", width - 14, 17, { align: "right" });
     doc.setDrawColor(...gold);
     doc.setLineWidth(0.6);
@@ -143,6 +145,7 @@ export async function createReport(
         "Equipe / contrato",
         `${schedules.length} funcionário(s) | ${p.hours}h semanais por funcionário`,
       ],
+      ["Funcionamento", `${businessLabel(p)} | ${p.businessDays.map((day) => days[day]).join(", ")}`],
       [
         "Organização das folgas",
         p.restMode === "weekly"
@@ -316,7 +319,9 @@ export async function createReport(
     doc.setTextColor(...ink);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.text(`Simulação ${id} | Emissão ${emitted}`, 14, height - 9);
+    doc.text(`Simulação ${id} | Emissão ${emitted}`, 14, height - 10);
+    doc.setFontSize(6);
+    doc.text("Titularidade e criação: Moura Assessoria Empresarial | moura.app.br | (21) 2070-6931", 14, height - 6);
     doc.text(`${page} / ${pageCount}`, width - 14, height - 9, { align: "right" });
   }
   return doc;
@@ -330,5 +335,5 @@ export async function downloadReport(
   verified?: ReturnType<typeof checkCompliance>,
 ) {
   const doc = await createReport(p, id, date, monthlyFactor, verified);
-  doc.save(`Moura-escala-5x2-${id.slice(0, 8)}.pdf`);
+  downloadBlob(doc.output("blob"), `JORNADAI-escala-5x2-${id.slice(0, 8)}.pdf`);
 }

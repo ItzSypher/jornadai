@@ -81,13 +81,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Moura — Planejador de Jornada" },
+      { title: "JORNADAI — o seu gerenciador de jornada" },
       {
         name: "description",
-        content: "Planejamento de jornada 5x2 com a Moura Assessoria Empresarial.",
+        content: "JORNADAI: gerenciamento de jornada 5x2 com a Moura Assessoria Empresarial.",
       },
       { name: "author", content: "Moura Assessoria Empresarial" },
-      { property: "og:title", content: "Moura — Planejador de Jornada" },
+      { property: "og:title", content: "JORNADAI — o seu gerenciador de jornada" },
       {
         property: "og:description",
         content: "Simule sua escala de trabalho com clareza e segurança.",

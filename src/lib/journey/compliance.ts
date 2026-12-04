@@ -1,4 +1,5 @@
-import { calculate, calculateCycleRest, shift, toMinutes } from "./calculator";
+import { calculate, calculateCycleRest, shift } from "./calculator";
+import { businessWindow } from "./business";
 import { days, type Planner } from "./model";
 import { generateRosterCycle, rosterCoverage } from "./roster";
 export const pendingText =
@@ -105,11 +106,8 @@ export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
         );
       if (!p.businessDays.includes(row.day))
         warnings.push(`${days[row.day]}: jornada em dia sem funcionamento informado.`);
-      const business = p.dailyBusiness.find((item) => item.day === row.day);
-      if (business) {
-        let close = toMinutes(business.close);
-        const open = toMinutes(business.open);
-        if (close < open) close += 1440;
+      if (p.operatingMode !== "24h") {
+        const { open, close } = businessWindow(p, row.day);
         let start = s.start,
           end = s.end;
         if (start < open && close > 1440) {
@@ -128,6 +126,10 @@ export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
   if (p.continuous && (p.breakMinutes > 0 || p.coverage))
     warnings.push(
       "Atendimento contínuo: conferir cobertura de intervalos e folgas por outros funcionários.",
+    );
+  if (p.operatingMode === "24h")
+    warnings.push(
+      "Funcionamento 24 horas: a escala apresentada não garante cobertura de todos os turnos. Conferir equipe por horário, intervalos e trabalho noturno antes de aplicar.",
     );
   const uncovered = cycle
     .flatMap((week) => rosterCoverage(week, p.businessDays))

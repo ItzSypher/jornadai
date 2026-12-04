@@ -27,7 +27,9 @@ import { initialPlanner, days, shortDays, type Planner } from "@/lib/journey/mod
 import { generateSchedule, calculate, duration, shift } from "@/lib/journey/calculator";
 import { checkCompliance, legalSources, disclaimer } from "@/lib/journey/compliance";
 import { publicParameters, publicRules, saveSimulation } from "@/lib/journey/functions";
-import { downloadReport } from "@/lib/journey/report";
+import { createReport } from "@/lib/journey/report";
+import { deliverFile } from "@/lib/download";
+import { operatingModes, businessLabel } from "@/lib/journey/business";
 import {
   contractualHours,
   generateRosterCycle,
@@ -86,6 +88,7 @@ export function PlannerApp() {
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
   const [success, setSuccess] = useState("");
+  const [readyReport, setReadyReport] = useState<{ blob: Blob; filename: string } | null>(null);
   const [lead, setLead] = useState({ name: "", company: "", email: "", phone: "" });
   const save = useServerFn(saveSimulation);
   const parameters = useQuery({
@@ -132,7 +135,7 @@ export function PlannerApp() {
         : "As duas folgas são distribuídas entre os funcionários, evitando deixar um dia de funcionamento sem cobertura.";
   const dailyRows = Array.from({ length: 7 }, (_, day) => {
     const working = roster.find((schedule) => !schedule.rows[day]?.off)?.rows[day];
-    return working ?? rows.find((row) => row.day === day) ?? previewRows[day]!;
+    return working ?? rows.find((row) => row.day === day) ?? previewRows[day];
   });
   const compliance = checkCompliance({ ...p, rows }, ruleQuery.data ?? []);
   const weekSelector = (weeks: typeof cycle) =>
@@ -154,6 +157,7 @@ export function PlannerApp() {
   function update<K extends keyof Planner>(key: K, value: Planner[K]) {
     setP((old) => ({ ...old, [key]: value }));
     setSuccess("");
+    setReadyReport(null);
   }
   const text = (
     key: keyof Planner,
@@ -224,9 +228,10 @@ export function PlannerApp() {
       const record = await save({
         data: { planner, ...lead, consent: consent as true, report: true },
       });
-      await downloadReport(planner, record.id, record.created_at, factor, record.result.compliance);
+      const doc = await createReport(planner, record.id, record.created_at, factor, record.result.compliance);
+      setReadyReport({ blob: doc.output("blob"), filename: `JORNADAI-escala-5x2-${record.id.slice(0, 8)}.pdf` });
       setLeadOpen(false);
-      setSuccess(`Relatório gerado. Simulação ${record.id.slice(0, 8).toUpperCase()}.`);
+      setSuccess(`PDF pronto para download. Simulação ${record.id.slice(0, 8).toUpperCase()}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível gerar o relatório.");
     } finally {
@@ -246,10 +251,10 @@ export function PlannerApp() {
               ESCALA 5×2
             </div>
             <h1 className="headline">
-              Planejador de jornada <span className="text-muted-foreground">5×2</span>
+              JORNADAI <span className="text-muted-foreground">· Escala 5×2</span>
             </h1>
             <p className="mt-3 text-[13px] leading-relaxed text-muted-foreground">
-              Uma jornada bem planejada começa com as informações certas.
+              o seu gerenciador de jornada
             </p>
           </div>
           <div className="flex items-center gap-3 pb-1">
@@ -341,6 +346,19 @@ export function PlannerApp() {
                   <div className="fields">
                     {text("company", "Nome da empresa", "Ex.: Nome da sua empresa", "text", true)}
                     {text("activity", "Atividade", "Ex.: Comércio varejista", "text", true)}
+                    <Field label="Turno de funcionamento" full>
+                      <select value={p.operatingMode} onChange={(e) => {
+                        const value = e.target.value;
+                        if (value !== "regular" && value !== "integral" && value !== "overnight" && value !== "24h") return;
+                        const opening = value === "24h" ? "00:00" : value === "overnight" ? "18:00" : value === "integral" ? "06:00" : "08:00";
+                        const closing = value === "24h" ? "00:00" : value === "overnight" ? "06:00" : value === "integral" ? "22:00" : "18:00";
+                        setP((old) => ({ ...old, operatingMode: value, opening, closing, continuous: value === "24h" || old.continuous, dailyBusiness: old.dailyBusiness.map((day) => ({ ...day, open: opening, close: closing })), rows: [] }));
+                        setReadyReport(null);
+                        setSuccess("");
+                      }}>
+                        {Object.entries(operatingModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </Field>
                     <Field label="CEP">
                       <input
                         inputMode="numeric"
@@ -471,7 +489,8 @@ export function PlannerApp() {
                         ))}
                       </div>
                     )}
-                    <Field label="Abertura">
+                    <div className="full border-b border-border pb-3 text-xs font-semibold">{businessLabel(p)}</div>
+                    {p.operatingMode !== "24h" && <Field label="Abertura">
                       <input
                         type="time"
                         value={p.opening}
@@ -483,8 +502,8 @@ export function PlannerApp() {
                           );
                         }}
                       />
-                    </Field>
-                    <Field label="Fechamento">
+                    </Field>}
+                    {p.operatingMode !== "24h" && <Field label="Fechamento">
                       <input
                         type="time"
                         value={p.closing}
@@ -496,7 +515,7 @@ export function PlannerApp() {
                           );
                         }}
                       />
-                    </Field>
+                    </Field>}
                   </div>
                   <div className="mt-6 space-y-5">
                     <Choice
@@ -515,7 +534,7 @@ export function PlannerApp() {
                       onChange={(v) => update("coverage", v)}
                     />
                   </div>
-                  <details className="mt-7">
+                  {p.operatingMode !== "24h" && <details className="mt-7">
                     <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold">
                       <Plus size={14} /> Horários diferentes por dia <ChevronDown size={13} />
                     </summary>
@@ -556,7 +575,7 @@ export function PlannerApp() {
                           </div>
                         ))}
                     </div>
-                  </details>
+                  </details>}
                 </>
               )}
               {step === 2 && (
@@ -828,7 +847,7 @@ export function PlannerApp() {
                         </tr>
                       </thead>
                       <tbody>
-                        {dailyRows.map((r) => (
+                        {dailyRows.map((r) => r ? (
                           <tr key={r.day}>
                             <td>{shortDays[r.day]}</td>
                             {r.off ? (
@@ -848,7 +867,7 @@ export function PlannerApp() {
                               </>
                             )}
                           </tr>
-                        ))}
+                        ) : null)}
                       </tbody>
                     </table>
                   </div>
@@ -979,6 +998,11 @@ export function PlannerApp() {
                       {success}
                     </p>
                   )}
+                  {readyReport && (
+                    <Button className="mt-4 h-11" onClick={() => void deliverFile(readyReport.blob, readyReport.filename)}>
+                      <Download /> Baixar PDF
+                    </Button>
+                  )}
                 </>
               )}
               {error && !leadOpen && (
@@ -997,6 +1021,7 @@ export function PlannerApp() {
                     setPostalError("");
                     setP({ ...initialPlanner });
                     setSuccess("");
+                    setReadyReport(null);
                   } else {
                     setStep(step - 1);
                     setError("");
@@ -1013,7 +1038,10 @@ export function PlannerApp() {
                 </Button>
               ) : (
                 <Button
-                  onClick={openLead}
+                  onClick={() => {
+                    if (readyReport) void deliverFile(readyReport.blob, readyReport.filename);
+                    else openLead();
+                  }}
                   className="h-11 px-4"
                   disabled={
                     !employeeResults.every((item) => item.valid) ||
@@ -1024,7 +1052,7 @@ export function PlannerApp() {
                   }
                 >
                   <Download />
-                  Gerar relatório PDF
+                  {readyReport ? "Baixar PDF" : "Gerar relatório PDF"}
                 </Button>
               )}
             </div>
@@ -1100,7 +1128,7 @@ export function PlannerApp() {
               {parameters.data?.whatsapp ? (
                 <Button variant="outline" className="w-full" asChild>
                   <a
-                    href={`https://wa.me/${parameters.data.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Realizei a simulação da escala 5x2 pela ferramenta da Moura e gostaria de receber orientação para adequação da jornada de trabalho da minha empresa.")}`}
+                    href={`https://wa.me/${parameters.data.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Realizei a simulação da escala 5x2 no JORNADAI e gostaria de receber orientação da Moura Assessoria para adequação da jornada de trabalho da minha empresa.")}`}
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -1124,7 +1152,7 @@ export function PlannerApp() {
           <div className="mt-6 flex justify-center">
             <Button variant="outline" asChild className="h-auto whitespace-normal py-3 text-center">
               <a
-                href={`https://wa.me/${parameters.data.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Realizei a simulação da escala 5x2 pela ferramenta da Moura e gostaria de receber orientação para adequação da jornada de trabalho da minha empresa.")}`}
+                href={`https://wa.me/${parameters.data.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent("Olá! Realizei a simulação da escala 5x2 no JORNADAI e gostaria de receber orientação da Moura Assessoria para adequação da jornada de trabalho da minha empresa.")}`}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -1138,7 +1166,7 @@ export function PlannerApp() {
       <Footer />
       <Dialog open={leadOpen} onOpenChange={setLeadOpen}>
         <DialogContent className="max-w-md">
-          <DialogTitle>Seu relatório de escala 5×2</DialogTitle>
+          <DialogTitle>JORNADAI · Seu relatório de escala 5×2</DialogTitle>
           <DialogDescription>
             Informe seu contato para identificar o relatório e autorize o registro da simulação pela
             Moura.

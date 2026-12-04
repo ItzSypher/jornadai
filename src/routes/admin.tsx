@@ -16,13 +16,13 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Área Moura — Administração de Jornadas" },
+      { title: "JORNADAI — Administração de Jornadas" },
       {
         name: "description",
         content:
-          "Área restrita da Moura para acompanhar simulações e gerenciar referências trabalhistas.",
+          "Área restrita do JORNADAI, da Moura Assessoria Empresarial, para acompanhar simulações e gerenciar referências trabalhistas.",
       },
-      { property: "og:title", content: "Área Moura — Administração de Jornadas" },
+      { property: "og:title", content: "JORNADAI — Administração de Jornadas" },
       {
         property: "og:description",
         content: "Gestão protegida de simulações, convenções e parâmetros de jornada.",
@@ -188,7 +188,7 @@ function Admin() {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "Moura-simulacoes.csv";
+    a.download = "JORNADAI-simulacoes.csv";
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -213,7 +213,7 @@ function Admin() {
                     ? "Recuperar acesso"
                     : mode === "newpassword"
                       ? "Nova senha"
-                      : "Área restrita Moura"}
+                      : "Área restrita JORNADAI"}
               </h1>
               <p className="mt-2 text-xs leading-5 text-muted-foreground">
                 Simulações, convenções e gestão de jornadas. Acesso exclusivo a contas autorizadas.
@@ -320,7 +320,7 @@ function Admin() {
             <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="text-[10px] font-semibold text-muted-foreground">
-                  GESTÃO MOURA
+                  GESTÃO JORNADAI
                 </span>
                 <h1 className="headline mt-2">Painel de jornadas</h1>
                 <p className="mt-2 text-xs text-muted-foreground">{session.user.email}</p>
