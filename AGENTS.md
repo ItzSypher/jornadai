@@ -40,6 +40,7 @@ use the editor.
 
 - Generate print PDFs with flowing table pagination, analysis before a landscape nominal roster, and white backgrounds; this keeps results readable without fixed-position overlaps.
 - Build PDF adjustment rows from the same employee cycle used on screen, grouping only identical working clocks per employee; this keeps reports concise without losing daily edits or rotation assignments.
+- Expand the saved roster cycle into every calendar week of the PDF emission month before detailed schedules, anchoring cycle week one to the Monday week containing day one; this makes monthly dates and repeated rotations deterministic on regeneration.
 - Generate weekly rotation as a repeating cycle of complete employee assignments and check actual cycle boundaries separately; this preserves coverage and exposes rest risks hidden by a single week.
 - Keep the presentation at the index route and the usable planner at /planejador; distinct leaf metadata preserves direct access and discoverability.
 - Store operating modes in the simulation payload with a legacy default and resolve business windows separately from employee clock arithmetic; 24-hour opening is not a 24-hour employee shift or guaranteed hourly coverage.

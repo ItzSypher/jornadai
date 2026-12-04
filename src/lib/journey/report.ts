@@ -4,7 +4,7 @@ import { days, shortDays } from "./model";
 import { calculate, duration, generateSchedule, shift } from "./calculator";
 import { checkCompliance, pendingText, legalSources } from "./compliance";
 import { businessLabel } from "./business";
-import { reportAdjustments } from "./report-data";
+import { reportAdjustments, reportMonth } from "./report-data";
 import { downloadBlob } from "../download";
 
 /** A4 print report: the computed analysis first, then a full-width named roster. */
@@ -81,7 +81,7 @@ export async function createReport(
   function table(
     head: string[],
     body: string[][],
-    options: { fontSize?: number; firstWidth?: number } = {},
+    options: { fontSize?: number; firstWidth?: number; padding?: number } = {},
   ) {
     if (y > doc.internal.pageSize.getHeight() - 45) {
       const landscape = doc.internal.pageSize.getWidth() > 220;
@@ -97,7 +97,7 @@ export async function createReport(
       styles: {
         font: "helvetica",
         fontSize: options.fontSize ?? 9,
-        cellPadding: 2.4,
+        cellPadding: options.padding ?? 2.4,
         textColor: ink,
         fillColor: paper,
         lineColor: line,
@@ -159,6 +159,36 @@ export async function createReport(
       ],
     ],
     { fontSize: 8, firstWidth: 43 },
+  );
+
+  const month = reportMonth(cycle, date);
+  pageTitle = `Escala mensal - ${month.label}`;
+  doc.addPage("a4", "landscape");
+  header(pageTitle);
+  table(
+    ["Empresa", "Referência"],
+    [[p.company || "Não informada", "Mês da emissão | semana de segunda a domingo | rodízio iniciado na semana que contém o dia 1"]],
+    { fontSize: 8, firstWidth: 38 },
+  );
+  table(
+    ["Funcionário / semana", ...shortDays],
+    month.weeks.flatMap((week) => [
+      [
+        `Semana ${week.number} | rodízio ${week.cycleWeek}`,
+        ...week.dates.map((day) => day === null ? "-" : `${String(day).padStart(2, "0")}`),
+      ],
+      ...week.schedules.map((schedule) => [
+        schedule.name,
+        ...week.dates.map((dateOfMonth, day) => {
+          if (dateOfMonth === null) return "-";
+          const row = schedule.rows.find((item) => item.day === day);
+          return !row || row.off
+            ? "FOLGA"
+            : `${row.start} - ${row.end}${shift(row).end >= 1440 ? " (+1)" : ""}`;
+        }),
+      ]),
+    ]),
+    { fontSize: 8, firstWidth: 48, padding: 1.2 },
   );
 
   for (const [weekIndex, weekSchedules] of cycle.entries()) {

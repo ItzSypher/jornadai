@@ -2,7 +2,41 @@ import { describe, expect, it } from "vitest";
 import { generateSchedule } from "./calculator";
 import { initialPlanner } from "./model";
 import { generateRosterCycle } from "./roster";
-import { reportAdjustments } from "./report-data";
+import { reportAdjustments, reportMonth } from "./report-data";
+
+describe("Escala do mês para impressão", () => {
+  const cycle = generateRosterCycle({
+    ...initialPlanner,
+    hours: 42,
+    employees: "3",
+    employeeNames: ["Ana", "Bruno", "Caio"],
+    businessDays: [0, 1, 2, 3, 4, 5],
+  });
+
+  it("inclui todos os 31 dias de um mês com seis semanas, sem dias de outros meses", () => {
+    const month = reportMonth(cycle, "2026-03-15T12:00:00Z");
+    expect(month.weeks).toHaveLength(6);
+    expect(month.weeks.flatMap((week) => week.dates.filter((date) => date !== null)))
+      .toEqual(Array.from({ length: 31 }, (_, index) => index + 1));
+    expect(month.weeks[0]?.dates).toEqual([null, null, null, null, null, null, 1]);
+  });
+
+  it("repete o rodízio de três semanas até o fim do mês, preservando nomes e horários", () => {
+    const month = reportMonth(cycle, "2026-12-04T03:13:00Z");
+    expect(month.weeks.map((week) => week.cycleWeek)).toEqual([1, 2, 3, 1, 2]);
+    expect(month.weeks[3]?.schedules).toEqual(cycle[0]);
+    expect(month.weeks[4]?.schedules).toEqual(cycle[1]);
+    expect(month.weeks[0]?.schedules.map((schedule) => schedule.name))
+      .toEqual(["Ana", "Bruno", "Caio"]);
+  });
+
+  it("inclui 29 de fevereiro em ano bissexto", () => {
+    const month = reportMonth(cycle, "2028-02-01T00:00:00Z");
+    const dates = month.weeks.flatMap((week) => week.dates.filter((date) => date !== null));
+    expect(dates).toHaveLength(29);
+    expect(dates[28]).toBe(29);
+  });
+});
 
 describe("Dados de jornada para impressão", () => {
   it("preserva o ajuste diário e não o substitui pelo horário padrão", () => {
