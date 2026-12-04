@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -37,6 +37,8 @@ import {
   rosterCoverage,
 } from "@/lib/journey/roster";
 import { lookupPostalAddress } from "@/lib/journey/postal-address";
+import { campaignRemaining, campaignStatus } from "@/lib/journey/campaign";
+import { wallaceContactUrl, wallaceJourneyUrl } from "@/lib/journey/contact";
 import { RosterTable } from "./roster-table";
 const steps = [
   { title: "Sua empresa", sub: "Informações da empresa", icon: Building2 },
@@ -88,7 +90,7 @@ export function PlannerApp() {
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
   const [success, setSuccess] = useState("");
-  const [readyReport, setReadyReport] = useState<{ blob: Blob; filename: string } | null>(null);
+  const [readyReport, setReadyReport] = useState<{ blob: Blob; filename: string; whatsappUrl: string } | null>(null);
   const [lead, setLead] = useState({ name: "", company: "", email: "", phone: "" });
   const save = useServerFn(saveSimulation);
   const parameters = useQuery({
@@ -96,12 +98,20 @@ export function PlannerApp() {
     queryFn: () => publicParameters(),
     staleTime: 60000,
   });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   const ruleQuery = useQuery({
     queryKey: ["public-rules"],
     queryFn: () => publicRules(),
     staleTime: 60000,
   });
   const factor = Number(parameters.data?.monthly_factor ?? 5);
+  const access = parameters.data
+    ? campaignStatus(parameters.data.free_access_starts_at, parameters.data.free_access_ends_at, now)
+    : null;
   const rows = p.rows.length ? p.rows : generateSchedule(p);
   const cycle = generateRosterCycle({ ...p, rows });
   const selectedWeek = rosterWeek % cycle.length;
@@ -229,14 +239,54 @@ export function PlannerApp() {
         data: { planner, ...lead, consent: consent as true, report: true },
       });
       const doc = await createReport(planner, record.id, record.created_at, factor, record.result.compliance);
-      setReadyReport({ blob: doc.output("blob"), filename: `JORNADAI-escala-5x2-${record.id.slice(0, 8)}.pdf` });
+      setReadyReport({
+        blob: doc.output("blob"),
+        filename: `JORNADAI-escala-5x2-${record.id.slice(0, 8)}.pdf`,
+        whatsappUrl: wallaceJourneyUrl(planner, record.id),
+      });
       setLeadOpen(false);
-      setSuccess(`PDF pronto para download. Simulação ${record.id.slice(0, 8).toUpperCase()}.`);
+      setSuccess(`PDF pronto. Simulação ${record.id.slice(0, 8).toUpperCase()}: baixe o arquivo e abra a conversa personalizada com Wallace Moura.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível gerar o relatório.");
     } finally {
       setBusy(false);
     }
+  }
+  async function downloadAndContact() {
+    if (!readyReport) return;
+    await deliverFile(readyReport.blob, readyReport.filename);
+    window.location.assign(readyReport.whatsappUrl);
+  }
+  if (access && access !== "active") {
+    return (
+      <>
+        <Header />
+        <main className="page-wrap py-10">
+          <section className="form-panel mx-auto max-w-2xl">
+            <div className="panel-head">
+              <h1 className="headline">{access === "expired" ? "A liberação gratuita terminou" : "A liberação geral começa em breve"}</h1>
+              <p className="mt-4 text-sm leading-6 text-muted-foreground">
+                {access === "expired"
+                  ? "A campanha única de 48 horas foi encerrada. Fale com Wallace Moura para consultar as opções de acesso ao JORNADAI."
+                  : "O JORNADAI estará aberto para todos durante a campanha única de 48 horas."}
+              </p>
+            </div>
+            <div className="panel-body">
+              <Button asChild className="h-11 w-full">
+                <a
+                  href={wallaceContactUrl("Olá, Wallace Moura! Gostaria de consultar o acesso ao JORNADAI após a campanha gratuita de 48 horas.")}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircle /> Falar com Wallace Moura <ArrowRight />
+                </a>
+              </Button>
+            </div>
+          </section>
+        </main>
+        <Footer />
+      </>
+    );
   }
   const current = steps[step];
   const Icon = current?.icon ?? Building2;
@@ -246,10 +296,9 @@ export function PlannerApp() {
       <main className="page-wrap">
         <div className="flex flex-wrap items-end justify-between gap-5 pb-7 pt-9">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-[10px] font-semibold text-muted-foreground">
-              <span className="h-1.5 w-1.5 rounded-full bg-gold" /> PLANEJAMENTO INTELIGENTE ·
-              ESCALA 5×2
-            </div>
+            <p className="mb-3 text-xs font-medium text-muted-foreground">
+              Planejamento de jornada · escala 5×2
+            </p>
             <h1 className="headline">
               <BrandName /> <span className="text-muted-foreground">· Escala 5×2</span>
             </h1>
@@ -257,10 +306,11 @@ export function PlannerApp() {
               o seu gerenciador de jornada
             </p>
           </div>
-          <div className="flex items-center gap-3 pb-1">
-            <ShieldCheck size={15} className="text-success" />
-            <span className="text-[11px] text-muted-foreground">Simulação gratuita e segura</span>
-          </div>
+          {access === "active" && parameters.data && (
+            <p className="pb-1 text-xs text-muted-foreground">
+              Uso gratuito para todos · {campaignRemaining(parameters.data.free_access_ends_at, now)} restantes
+            </p>
+          )}
         </div>
         <div className="mb-7 border-b border-border" />
         <div className="workspace">
@@ -998,11 +1048,7 @@ export function PlannerApp() {
                       {success}
                     </p>
                   )}
-                  {readyReport && (
-                    <Button className="mt-4 h-11" onClick={() => void deliverFile(readyReport.blob, readyReport.filename)}>
-                      <Download /> Baixar PDF
-                    </Button>
-                  )}
+
                 </>
               )}
               {error && !leadOpen && (
@@ -1011,7 +1057,7 @@ export function PlannerApp() {
                 </p>
               )}
             </div>
-            <div className="panel-footer">
+            <div className={`panel-footer ${step === 4 ? "result-footer" : ""}`}>
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -1039,10 +1085,10 @@ export function PlannerApp() {
               ) : (
                 <Button
                   onClick={() => {
-                    if (readyReport) void deliverFile(readyReport.blob, readyReport.filename);
+                    if (readyReport) void downloadAndContact();
                     else openLead();
                   }}
-                  className="h-11 px-4"
+                  className="min-h-11 px-4 py-3 whitespace-normal text-center"
                   disabled={
                     !employeeResults.every((item) => item.valid) ||
                     ruleQuery.isPending ||
@@ -1052,7 +1098,7 @@ export function PlannerApp() {
                   }
                 >
                   <Download />
-                  {readyReport ? "Baixar PDF" : "Gerar relatório PDF"}
+                  {readyReport ? "Baixar PDF e abrir WhatsApp" : "Gerar relatório PDF"}
                 </Button>
               )}
             </div>
@@ -1204,7 +1250,7 @@ export function PlannerApp() {
             )}
             <Button type="submit" disabled={!consent || busy} className="h-11 w-full">
               <Download />
-              {busy ? "Preparando relatório…" : "Gerar meu relatório de escala 5×2"}
+              {busy ? "Preparando PDF e WhatsApp…" : "Preparar meu PDF e WhatsApp"}
             </Button>
           </form>
         </DialogContent>

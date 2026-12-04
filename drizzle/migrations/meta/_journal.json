@@ -15,6 +15,13 @@
       "when": 1796302903520,
       "tag": "0001_public_normative_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796393659479,
+      "tag": "0002_free_access_48_hours",
+      "breakpoints": true
     }
   ]
 }

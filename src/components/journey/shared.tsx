@@ -1,19 +1,17 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, LockKeyhole, ShieldCheck, CalendarClock, MessageCircle, Bot } from "lucide-react";
+import { ArrowUpRight, LockKeyhole, ShieldCheck, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 export function BrandName() {
   return (
     <span className="inline-flex items-center gap-[0.16em] whitespace-nowrap">
       <span>JORNAD<span className="text-gold underline decoration-[0.06em] underline-offset-[0.12em]">AI</span></span>
-      <Bot className="h-[0.65em] w-[0.65em] shrink-0 text-gold" aria-hidden="true" strokeWidth={1.8} />
     </span>
   );
 }
 export function Brand() {
   return (
-    <div className="flex items-center gap-3">
-      <CalendarClock className="brand-mark" aria-hidden="true" />
+    <div className="flex items-center">
       <div className="brand">
         <BrandName /><small>o seu gerenciador de jornada</small>
       </div>

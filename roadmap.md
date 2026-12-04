@@ -1,4 +1,7 @@
 # Planejador Moura
+- [x] Reformular a landing page e a responsividade com as diretrizes da taste-skill, removendo badges e ícones genéricos de IA; 1440, 768, 390 e 320 px verificados sem overflow.
+- [x] Após a coleta do lead, preparar o PDF e abrir o WhatsApp do Wallace (21 96688-8862) com mensagem personalizada; download real e destino verificados.
+- [x] Liberar uma campanha geral de uso gratuito por 48 horas, com contador e encerramento no servidor; duração exata conferida no banco e testada.
 - [x] Incluir escala de todo o mês após o resumo do PDF, com datas, semanas e repetição do rodízio; mês inteiro na segunda folha verificado com três funcionários, download real, impressão inspecionada e 20 testes aprovados.
 - [x] Sintetizar o PDF e destacar escala nominal e tabela de horários sugeridos/ajustados em todas as semanas; download real com três funcionários, 42h e três semanas verificado, quatro páginas inspecionadas e 32 testes aprovados.
 - [x] Rodízio semanal na tela e PDF, com conferência das transições entre semanas; três funcionários e três semanas verificados, PDF real e 29 testes aprovados.
@@ -10,7 +13,7 @@
 - [x] Painel protegido, histórico, convenções, regras e usuários; histórico, regras e PDF testados com administrador temporário.
 - [x] Verificação desktop/celular e fluxo completo, sem erros de execução.
 - [x] WhatsApp comercial — configurado conforme número informado, com código do Brasil.
-- [ ] Primeiro administrador — e-mail recebido; aguarda criação/confirmação da conta para atribuir permissão.
+- [ ] Primeiro administrador — aguarda o proprietário recriar a conta adm@moura.app.br e avisar para atribuir permissão.
 - [x] Publicação solicitada em https://jornada-compasso-perfeito.lovable.app; disponibilidade depende da conclusão da implantação.
 
 - [x] PDF para impressão com análise em primeiro plano e escala nominal ampliada; download real com dois funcionários e 40h, três páginas inspecionadas, 19 testes aprovados.

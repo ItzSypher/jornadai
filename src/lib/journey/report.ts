@@ -54,15 +54,6 @@ export async function createReport(
     doc.setDrawColor(...gold);
     doc.setLineWidth(0.45);
     doc.line(aiPosition, 18.2, aiPosition + aiWidth, 18.2);
-    const robotX = aiPosition + aiWidth + 2.5;
-    doc.roundedRect(robotX, 11.4, 5.5, 4.5, 0.6, 0.6, "S");
-    doc.line(robotX + 2.75, 11.4, robotX + 2.75, 9.8);
-    doc.circle(robotX + 2.75, 9.5, 0.3, "S");
-    doc.circle(robotX + 1.6, 13.2, 0.3, "S");
-    doc.circle(robotX + 3.9, 13.2, 0.3, "S");
-    doc.line(robotX + 1.8, 14.6, robotX + 3.7, 14.6);
-    doc.line(robotX - 0.7, 12.5, robotX - 0.7, 14.5);
-    doc.line(robotX + 6.2, 12.5, robotX + 6.2, 14.5);
     doc.setTextColor(...ink);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);

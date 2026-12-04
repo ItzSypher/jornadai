@@ -28,9 +28,16 @@ export const saveSimulation = createServerFn({ method: "POST" })
       throw new Error("Limite de relatórios por hora atingido. Tente novamente mais tarde.");
     const { data: settings } = await supabaseAdmin
       .from("app_settings")
-      .select("monthly_factor")
+      .select("monthly_factor,free_access_starts_at,free_access_ends_at")
       .eq("id", 1)
       .single();
+    const now = Date.now();
+    if (
+      !settings ||
+      now < Date.parse(settings.free_access_starts_at) ||
+      now >= Date.parse(settings.free_access_ends_at)
+    )
+      throw new Error("A liberação geral de 48 horas foi encerrada. Fale com Wallace Moura para consultar o acesso.");
     const { data: rules, error: rulesError } = await supabaseAdmin.from("labor_rules").select("*");
     if (rulesError) throw new Error("Não foi possível conferir as regras cadastradas.");
     const roster = generateRoster(data.planner);
@@ -80,11 +87,16 @@ export const publicParameters = createServerFn({ method: "GET" }).handler(async 
   });
   const { data, error } = await client
     .from("app_settings")
-    .select("whatsapp,monthly_factor")
+    .select("whatsapp,monthly_factor,free_access_starts_at,free_access_ends_at")
     .eq("id", 1)
     .single();
   if (error) throw new Error("Não foi possível carregar os parâmetros.");
-  return data as { whatsapp: string; monthly_factor: number };
+  return data as {
+    whatsapp: string;
+    monthly_factor: number;
+    free_access_starts_at: string;
+    free_access_ends_at: string;
+  };
 });
 export const publicRules = createServerFn({ method: "GET" }).handler(async () => {
   // Public projection contains normative parameters only, not collective agreements or customer records.

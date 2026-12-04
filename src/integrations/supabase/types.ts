@@ -16,17 +16,23 @@ export type Database = {
     Tables: {
       app_settings: {
         Row: {
+          free_access_ends_at: string
+          free_access_starts_at: string
           id: number
           monthly_factor: number
           whatsapp: string
         }
         ComputedFields: never
         Insert: {
+          free_access_ends_at: string
+          free_access_starts_at: string
           id?: number
           monthly_factor?: number
           whatsapp?: string
         }
         Update: {
+          free_access_ends_at?: string
+          free_access_starts_at?: string
           id?: number
           monthly_factor?: number
           whatsapp?: string
