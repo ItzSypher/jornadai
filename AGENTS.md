@@ -39,6 +39,7 @@ use the editor.
 - Collective agreements are documentary records, not automatically matched or approved from CNAE alone; public results retain legal-validation pending status.
 
 - Generate print PDFs with flowing table pagination, analysis before a landscape nominal roster, and white backgrounds; this keeps results readable without fixed-position overlaps.
+- Build PDF adjustment rows from the same employee cycle used on screen, grouping only identical working clocks per employee; this keeps reports concise without losing daily edits or rotation assignments.
 - Generate weekly rotation as a repeating cycle of complete employee assignments and check actual cycle boundaries separately; this preserves coverage and exposes rest risks hidden by a single week.
 - Keep the presentation at the index route and the usable planner at /planejador; distinct leaf metadata preserves direct access and discoverability.
 - Store operating modes in the simulation payload with a legacy default and resolve business windows separately from employee clock arithmetic; 24-hour opening is not a 24-hour employee shift or guaranteed hourly coverage.

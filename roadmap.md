@@ -1,4 +1,5 @@
 # Planejador Moura
+- [x] Sintetizar o PDF e destacar escala nominal e tabela de horários sugeridos/ajustados em todas as semanas; download real com três funcionários, 42h e três semanas verificado, quatro páginas inspecionadas e 32 testes aprovados.
 - [x] Rodízio semanal na tela e PDF, com conferência das transições entre semanas; três funcionários e três semanas verificados, PDF real e 29 testes aprovados.
 - [x] Simplificar empresa e contatos, buscar endereço por CEP e cadastrar nomes por quantidade de funcionários.
 - [x] Mostrar escala nominal sugerida no cálculo, resultado e PDF; fluxo com dois funcionários, CEP real e PDF verificado; 20 testes aprovados.
