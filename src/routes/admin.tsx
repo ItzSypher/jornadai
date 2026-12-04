@@ -96,7 +96,7 @@ function Admin() {
         });
         if (error) throw error;
         setMessage(
-          "Confira seu e-mail para confirmar a conta. O acesso ao painel depende de autorização da Moura.",
+          "Cadastro concluído, sem confirmação por e-mail. O acesso ao painel depende de autorização da Moura.",
         );
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -605,7 +605,7 @@ function Admin() {
                     >
                       <h2 className="text-lg font-bold">Autorizar uma conta</h2>
                       <p className="text-xs text-muted-foreground">
-                        O usuário precisa criar e confirmar sua conta antes de receber permissão.
+                        O usuário precisa criar sua conta antes de receber permissão.
                       </p>
                       <Field label="E-mail do usuário">
                         <input required name="email" type="email" />
