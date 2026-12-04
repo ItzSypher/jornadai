@@ -91,3 +91,40 @@ export function calculate(rows: ScheduleRow[], hours: number, monthlyFactor = 5)
     valid: ordered.every((r) => shift(r).valid),
   };
 }
+
+/** Actual rests across all week boundaries, including the cycle's restart. */
+export function calculateCycleRest(weeks: ScheduleRow[][]) {
+  const cycleDays = weeks.length * 7;
+  const active = weeks
+    .flatMap((rows, week) =>
+      rows
+        .filter((row) => !row.off)
+        .map((row) => ({
+          day: week * 7 + row.day,
+          ...shift(row),
+        })),
+    )
+    .sort((a, b) => a.day - b.day);
+  const rests = active.map((row, index) => {
+    const next = active[(index + 1) % active.length];
+    if (!next) return 0;
+    const nextDay = next.day + (index === active.length - 1 ? cycleDays : 0);
+    return nextDay * 1440 + next.start - (row.day * 1440 + row.end);
+  });
+  const consecutive = active.map((row, index) => {
+    let count = 1;
+    for (let step = 1; step < active.length; step++) {
+      const next = active[(index + step) % active.length];
+      if (!next) break;
+      const day = next.day + (index + step >= active.length ? cycleDays : 0);
+      if (day !== row.day + step) break;
+      count++;
+    }
+    return count;
+  });
+  return {
+    minRest: rests.length ? Math.min(...rests) : 0,
+    maxRest: rests.length ? Math.max(...rests) : 0,
+    maxConsecutive: consecutive.length ? Math.max(...consecutive) : 0,
+  };
+}

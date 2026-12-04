@@ -62,7 +62,7 @@ export function distributeRestDays(p: Planner) {
     for (const pair of candidates) {
       const nextCounts = offCounts.map((count, day) => count + (pair.includes(day) ? 1 : 0));
       const uncoveredDays = businessDays.filter(
-        (day) => (offCounts[day] ?? 0) + 1 >= employeeCount,
+        (day) => (nextCounts[day] ?? 0) >= employeeCount,
       ).length;
       const score = [
         uncoveredDays,
@@ -70,13 +70,7 @@ export function distributeRestDays(p: Planner) {
         employee === 0 && pairKey(pair) !== preferredKey ? 1 : 0,
         -pair.filter((day) => closedDays.includes(day)).length,
         nextCounts.reduce((sum, count) => sum + count * count, 0),
-        p.restMode === "alternating"
-          ? isConsecutive(pair)
-            ? 1
-            : 0
-          : isConsecutive(pair)
-            ? 0
-            : 1,
+        p.restMode === "alternating" ? (isConsecutive(pair) ? 1 : 0) : isConsecutive(pair) ? 0 : 1,
         -pair.filter((day) => preferred.includes(day)).length,
         pair[0] ?? 0,
         pair[1] ?? 0,
@@ -85,7 +79,7 @@ export function distributeRestDays(p: Planner) {
       else {
         for (let index = 0; index < score.length; index++) {
           if (score[index] === best.score[index]) continue;
-          if (score[index]! < best.score[index]!) best = { pair, score };
+          if ((score[index] ?? 0) < (best.score[index] ?? 0)) best = { pair, score };
           break;
         }
       }
@@ -112,6 +106,41 @@ export function generateRoster(p: Planner): EmployeeSchedule[] {
         .sort((a, b) => a.day - b.day),
     };
   });
+}
+
+/** Rotates complete assignments, preserving each week's team coverage. */
+export function generateRosterCycle(p: Planner): EmployeeSchedule[][] {
+  const base = generateRoster(p);
+  if (p.restMode !== "weekly" || p.businessDays.length <= 5) return [base];
+  if (base.length === 1) {
+    const employee = base[0];
+    if (!employee) return [base];
+    const closed = Array.from({ length: 7 }, (_, day) => day).filter(
+      (day) => !p.businessDays.includes(day),
+    );
+    const pairs = allRestPairs.filter((pair) => closed.every((day) => pair.includes(day)));
+    return pairs.map((restDays) => [
+      {
+        name: employee.name,
+        restDays: [...restDays],
+        rows: employee.rows.map((row) => ({ ...row, off: restDays.includes(row.day) })),
+      },
+    ]);
+  }
+  const weeks = Array.from({ length: base.length }, (_, week) =>
+    base.map((employee, index) => {
+      const assignment = base[(index + week) % base.length] ?? employee;
+      return {
+        name: employee.name,
+        restDays: [...assignment.restDays],
+        rows: assignment.rows.map((row) => ({ ...row })),
+      };
+    }),
+  );
+  // Stop at the first complete repetition of the assignments.
+  const signature = (week: EmployeeSchedule[]) => week.map((s) => pairKey(s.restDays)).join("|");
+  const repeat = weeks.findIndex((week, index) => index > 0 && signature(week) === signature(base));
+  return repeat > 0 ? weeks.slice(0, repeat) : weeks;
 }
 
 export function rosterCoverage(schedules: EmployeeSchedule[], businessDays: number[]) {

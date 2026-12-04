@@ -1,4 +1,5 @@
 # Planejador Moura
+- [x] Rodízio semanal na tela e PDF, com conferência das transições entre semanas; três funcionários e três semanas verificados, PDF real e 29 testes aprovados.
 - [x] Simplificar empresa e contatos, buscar endereço por CEP e cadastrar nomes por quantidade de funcionários.
 - [x] Mostrar escala nominal sugerida no cálculo, resultado e PDF; fluxo com dois funcionários, CEP real e PDF verificado; 20 testes aprovados.
 - [x] Assistente público em etapas e cálculo editável.

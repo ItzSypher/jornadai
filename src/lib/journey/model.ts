@@ -101,7 +101,7 @@ export const initialPlanner: Planner = {
   start: "08:00",
   breakMinutes: 60,
   breakStart: "12:00",
-  restMode: "distributed",
+  restMode: "weekly",
   employerUnion: "",
   workerUnion: "",
   rows: [],

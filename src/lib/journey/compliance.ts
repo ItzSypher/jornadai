@@ -1,6 +1,6 @@
-import { calculate, shift, toMinutes } from "./calculator";
+import { calculate, calculateCycleRest, shift, toMinutes } from "./calculator";
 import { days, type Planner } from "./model";
-import { generateRoster, rosterCoverage } from "./roster";
+import { generateRosterCycle, rosterCoverage } from "./roster";
 export const pendingText =
   "Enquadramento sindical pendente de confirmação. A simulação matemática não representa homologação jurídica da jornada.";
 export const disclaimer =
@@ -36,7 +36,11 @@ export type LaborRule = {
   updated_on: string;
 };
 export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
-  const schedules = generateRoster(p);
+  const cycle = generateRosterCycle(p);
+  const schedules = cycle.flat();
+  const cycleRests = (cycle[0] ?? []).map((_, index) =>
+    calculateCycleRest(cycle.map((week) => week[index]?.rows ?? [])),
+  );
   const results = schedules.map((schedule) => calculate(schedule.rows, p.hours));
   const fallback = calculate(p.rows, p.hours);
   const risks: string[] = [];
@@ -60,10 +64,14 @@ export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
     risks.push(
       "Total superior ao limite geral de 44 horas semanais (CF, art. 7º, XIII). Conferir regime específico.",
     );
-  if (results.some((result) => result.minRest < 660))
+  if (cycleRests.some((result) => result.minRest < 660))
     risks.push("Descanso entre jornadas inferior a 11 horas (CLT, art. 66).");
   if (results.some((result) => result.maxRest < 1440))
     risks.push("Não foi identificado repouso contínuo de 24 horas (CLT, art. 67).");
+  if (cycleRests.some((result) => result.maxConsecutive > 6))
+    risks.push(
+      "Rodízio: há mais de seis dias consecutivos de trabalho na transição entre semanas; revisar o repouso semanal (CF, art. 7º, XV; CLT, art. 67).",
+    );
   if (new Set(results.map((result) => result.total)).size > 1)
     warnings.push(
       "Os ajustes por dia geram cargas semanais diferentes entre os funcionários; confira a coluna Semana.",
@@ -121,16 +129,24 @@ export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
     warnings.push(
       "Atendimento contínuo: conferir cobertura de intervalos e folgas por outros funcionários.",
     );
-  const uncovered = rosterCoverage(schedules, p.businessDays).filter((day) => day.working === 0);
+  const uncovered = cycle
+    .flatMap((week) => rosterCoverage(week, p.businessDays))
+    .filter((day) => day.working === 0);
   if (uncovered.length)
     warnings.push(
-      `Cobertura sem funcionário em ${uncovered.map((day) => days[day.day]).join(", ")}. Ajuste a equipe ou os dias de funcionamento.`,
+      `Cobertura sem funcionário em ${[...new Set(uncovered.map((day) => days[day.day]))].join(", ")}. Ajuste a equipe ou os dias de funcionamento.`,
     );
   if (p.regime !== "CLT")
     warnings.push("Regime diferente de CLT: referências gerais podem não se aplicar.");
   if (p.restMode === "alternating")
     warnings.push(
       "Folgas alternadas: a semana exibida não valida a rotação; conferir todas as semanas e permissões aplicáveis.",
+    );
+  if (p.restMode === "weekly")
+    warnings.push(
+      cycle.length > 1
+        ? `Rodízio semanal em ciclo de ${cycle.length} semanas; conferir as transições, domingos e instrumentos coletivos antes de aplicar.`
+        : "Rodízio sem mudança possível: com cinco dias de funcionamento, as folgas ficam nos dias fechados.",
     );
   const activeRows = schedules.flatMap((schedule) => schedule.rows.filter((row) => !row.off));
   for (const rule of rules) {
@@ -140,7 +156,7 @@ export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
         : rule.kind === "daily_max"
           ? Math.max(...activeRows.map((row) => shift(row).worked))
           : rule.kind === "rest_min"
-            ? Math.min(...results.map((result) => result.minRest))
+            ? Math.min(...cycleRests.map((result) => result.minRest))
             : Math.min(...activeRows.map((row) => row.breakMinutes));
     if (
       (rule.kind.endsWith("max") && v > rule.minutes) ||

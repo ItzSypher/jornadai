@@ -1,7 +1,7 @@
-import { generateRoster, rosterCoverage } from "./roster";
+import { generateRosterCycle, rosterCoverage } from "./roster";
 import type { Planner } from "./model";
 import { days, shortDays } from "./model";
-import { calculate, duration, generateSchedule, shift } from "./calculator";
+import { calculate, calculateCycleRest, duration, generateSchedule, shift } from "./calculator";
 import { checkCompliance, disclaimer, legalSources } from "./compliance";
 
 /** A4 print report: the computed analysis first, then a full-width named roster. */
@@ -18,10 +18,14 @@ export async function createReport(
   ]);
   const doc = new jsPDF({ format: "a4", orientation: "portrait" });
   const template = p.rows.length === 7 ? p.rows : generateSchedule(p);
-  const schedules = generateRoster({ ...p, rows: template });
-  const employeeResults = schedules.map((schedule) =>
-    calculate(schedule.rows, p.hours, monthlyFactor),
+  const cycle = generateRosterCycle({ ...p, rows: template });
+  const schedules = cycle[0] ?? [];
+  const cycleRests = schedules.map((_, index) =>
+    calculateCycleRest(cycle.map((week) => week[index]?.rows ?? [])),
   );
+  const employeeResults = cycle
+    .flat()
+    .map((schedule) => calculate(schedule.rows, p.hours, monthlyFactor));
   const result = employeeResults[0] ?? calculate(template, p.hours, monthlyFactor);
   const compliance = verified ?? checkCompliance({ ...p, rows: template });
   const rows = [...template].sort((a, b) => a.day - b.day);
@@ -41,7 +45,7 @@ export async function createReport(
   const uncovered = coverage.filter((day) => day.working === 0);
   const dailyRows = Array.from({ length: 7 }, (_, day) => {
     const working = schedules.find((schedule) => !schedule.rows[day]?.off)?.rows[day];
-    return working ?? rows.find((row) => row.day === day) ?? schedules[0]!.rows[day]!;
+    return working ?? rows.find((row) => row.day === day);
   });
   const ink: [number, number, number] = [34, 34, 32];
   const gold: [number, number, number] = [191, 157, 82];
@@ -139,6 +143,12 @@ export async function createReport(
         "Equipe / contrato",
         `${schedules.length} funcionário(s) | ${p.hours}h semanais por funcionário`,
       ],
+      [
+        "Organização das folgas",
+        p.restMode === "weekly"
+          ? `Rodízio semanal | ciclo de ${cycle.length} semana(s)`
+          : "Folgas fixas e distribuídas",
+      ],
     ],
     { fontSize: 8.5, firstWidth: 43 },
   );
@@ -167,7 +177,7 @@ export async function createReport(
       ],
       [
         "Descanso entre jornadas / repouso semanal",
-        `${duration(Math.min(...employeeResults.map((item) => item.minRest)))} mínimo / ${duration(Math.max(...employeeResults.map((item) => item.maxRest)))} maior repouso contínuo`,
+        `${duration(Math.min(...cycleRests.map((item) => item.minRest)))} mínimo / ${duration(Math.max(...cycleRests.map((item) => item.maxRest)))} maior repouso contínuo no ciclo`,
       ],
       [
         "Trabalho noturno (horas de relógio)",
@@ -179,18 +189,23 @@ export async function createReport(
 
   table(
     ["Dia", "Entrada", "Intervalo", "Retorno", "Saída", "Efetiva"],
-    dailyRows.map((row) => {
+    dailyRows.flatMap((row) => {
+      if (!row) return [];
       const s = shift(row);
-      return row.off
-        ? [days[row.day] ?? "", "Sem jornada da equipe", "-", "-", "-", "0h00"]
-        : [
-            days[row.day] ?? "",
-            row.start,
-            row.breakMinutes > 0 ? `${row.breakStart} (${row.breakMinutes} min)` : "Sem intervalo",
-            row.breakMinutes > 0 ? s.returnTime : "-",
-            `${row.end}${s.end >= 1440 ? " (+1 dia)" : ""}`,
-            duration(s.worked),
-          ];
+      return [
+        row.off
+          ? [days[row.day] ?? "", "Sem jornada da equipe", "-", "-", "-", "0h00"]
+          : [
+              days[row.day] ?? "",
+              row.start,
+              row.breakMinutes > 0
+                ? `${row.breakStart} (${row.breakMinutes} min)`
+                : "Sem intervalo",
+              row.breakMinutes > 0 ? s.returnTime : "-",
+              `${row.end}${s.end >= 1440 ? " (+1 dia)" : ""}`,
+              duration(s.worked),
+            ],
+      ];
     }),
     { fontSize: 8.5, firstWidth: 32 },
   );
@@ -231,47 +246,63 @@ export async function createReport(
     { fontSize: 7.5, firstWidth: 43 },
   );
 
-  doc.addPage("a4", "landscape");
-  header("Escala sugerida por funcionário");
-  table(
-    ["Empresa", "Jornada semanal por funcionário", "Folgas"],
-    [
+  for (const [weekIndex, weekSchedules] of cycle.entries()) {
+    const weekCoverage = rosterCoverage(weekSchedules, p.businessDays);
+    doc.addPage("a4", "landscape");
+    header(`Escala sugerida - Semana ${weekIndex + 1} de ${cycle.length}`);
+    table(
+      ["Empresa", "Jornada semanal por funcionário", "Folgas"],
       [
-        p.company || "Não informada",
-        `${totalLabel} calculadas | contrato ${p.hours}h`,
-        schedules.length > 1
-          ? "Distribuídas individualmente na tabela abaixo"
-          : result.offDays.map((d) => days[d]).join(" e "),
+        [
+          p.company || "Não informada",
+          `${totalLabel} calculadas | contrato ${p.hours}h`,
+          schedules.length > 1
+            ? "Distribuídas individualmente na tabela abaixo"
+            : result.offDays.map((d) => days[d]).join(" e "),
+        ],
       ],
-    ],
-    { fontSize: 9 },
-  );
-  table(
-    ["Funcionário", ...rows.map((row) => shortDays[row.day] ?? ""), "Semana"],
-    schedules.map((schedule, index) => [
-      schedule.name,
-      ...schedule.rows.map((row) =>
-        row.off
-          ? "FOLGA"
-          : `${row.start} - ${row.end}${shift(row).end >= 1440 ? " (+1)" : ""}\n${row.breakMinutes > 0 ? `Pausa\n${row.breakStart} - ${shift(row).returnTime}` : "Sem intervalo"}\n${duration(shift(row).worked)} efetivas`,
-      ),
-      duration(employeeResults[index]?.total ?? 0),
-    ]),
-    { fontSize: 9, firstWidth: 40 },
-  );
-  table(
-    ["Observações da escala"],
-    [
+      { fontSize: 9 },
+    );
+    table(
+      ["Funcionário", ...rows.map((row) => shortDays[row.day] ?? ""), "Semana"],
+      weekSchedules.map((schedule) => [
+        schedule.name,
+        ...schedule.rows.map((row) =>
+          row.off
+            ? "FOLGA"
+            : `${row.start} - ${row.end}${shift(row).end >= 1440 ? " (+1)" : ""}\n${row.breakMinutes > 0 ? `Pausa\n${row.breakStart} - ${shift(row).returnTime}` : "Sem intervalo"}\n${duration(shift(row).worked)} efetivas`,
+        ),
+        duration(calculate(schedule.rows, p.hours, monthlyFactor).total),
+      ]),
+      { fontSize: 9, firstWidth: 40 },
+    );
+    table(
+      ["Dia de funcionamento", "Trabalhando", "De folga"],
+      weekCoverage.map((day) => [
+        days[day.day] ?? "",
+        `${day.working}${day.working === 0 ? " - SEM COBERTURA" : ""}`,
+        String(day.resting),
+      ]),
+      { fontSize: 8 },
+    );
+    table(
+      ["Observações da escala"],
       [
-        `Horários correspondem à semana simulada. (+1) indica saída no dia seguinte. Intervalos não integram a jornada efetiva. As folgas estão distribuídas por funcionário; a tabela de cobertura indica a equipe disponível em cada dia. ${uncovered.length ? `Sem cobertura: ${uncovered.map((day) => days[day.day]).join(", ")}.` : "Todos os dias de funcionamento têm ao menos um funcionário escalado."}`,
+        [
+          `Horários correspondem à semana simulada. (+1) indica saída no dia seguinte. Intervalos não integram a jornada efetiva. As folgas estão distribuídas por funcionário; a tabela de cobertura indica a equipe disponível em cada dia. ${uncovered.length ? `Sem cobertura: ${uncovered.map((day) => days[day.day]).join(", ")}.` : "Todos os dias de funcionamento têm ao menos um funcionário escalado."}`,
+        ],
+        [
+          p.restMode === "weekly"
+            ? `Rodízio de ${cycle.length} semana(s). Após a semana ${cycle.length}, retornar à semana 1. Dias fechados permanecem de folga; as transições exigem conferência dos alertas da análise.`
+            : "A distribuição apresentada é fixa nesta semana e não representa rodízio automático entre semanas.",
+        ],
+        [
+          `${compliance.status === "red" ? "Há riscos identificados na análise. " : ""}${disclaimer}`,
+        ],
       ],
-      [
-        "A distribuição apresentada é fixa nesta semana e não representa rodízio automático entre semanas.",
-      ],
-      [`${compliance.status === "red" ? "Há riscos identificados na análise. " : ""}${disclaimer}`],
-    ],
-    { fontSize: 8 },
-  );
+      { fontSize: 8 },
+    );
+  }
 
   const emitted = new Date(date).toLocaleString("pt-BR");
   const pageCount = doc.getNumberOfPages();

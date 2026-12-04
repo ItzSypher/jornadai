@@ -4,11 +4,12 @@ import {
   contractualHours,
   distributeRestDays,
   generateRoster,
+  generateRosterCycle,
   resizeEmployeeNames,
   rosterCoverage,
   rosterNames,
 } from "./roster";
-import { calculate, generateSchedule } from "./calculator";
+import { calculate, calculateCycleRest, generateSchedule } from "./calculator";
 import { checkCompliance } from "./compliance";
 
 describe("Equipe e contratos", () => {
@@ -95,8 +96,77 @@ describe("Distribuição individual das folgas", () => {
       businessDays: [0, 1, 2, 3, 4, 5],
       rows: generateSchedule(initialPlanner),
     };
-    expect(checkCompliance(p).warnings.some((text) => text.includes("Cobertura sem funcionário"))).toBe(
-      true,
-    );
+    expect(
+      checkCompliance(p).warnings.some((text) => text.includes("Cobertura sem funcionário")),
+    ).toBe(true);
+  });
+});
+
+describe("Rodízio semanal", () => {
+  const planner = {
+    ...initialPlanner,
+    employees: "3",
+    employeeNames: ["Ana", "Bruno", "Caio"],
+    businessDays: [0, 1, 2, 3, 4, 5],
+    restMode: "weekly",
+    hours: 40,
+    rows: generateSchedule({ ...initialPlanner, hours: 40 }),
+  };
+  it("muda as folgas de cada funcionário a cada semana e completa o ciclo", () => {
+    const cycle = generateRosterCycle(planner);
+    expect(cycle).toHaveLength(3);
+    for (let index = 0; index < 3; index++) {
+      const patterns = cycle.map((week) => week[index]?.restDays.join("-"));
+      expect(new Set(patterns).size).toBe(3);
+      expect(cycle[1]?.[index]?.restDays).toEqual(cycle[0]?.[(index + 1) % 3]?.restDays);
+    }
+  });
+  it("mantém duas folgas, 40 horas e cobertura dos seis dias em todas as semanas", () => {
+    for (const week of generateRosterCycle(planner)) {
+      for (const schedule of week) {
+        expect(schedule.restDays).toHaveLength(2);
+        expect(schedule.restDays).toContain(6);
+        expect(calculate(schedule.rows, 40).total).toBe(2400);
+        expect(calculate(schedule.rows, 40).workingDays).toBe(5);
+      }
+      expect(rosterCoverage(week, planner.businessDays).every((day) => day.working >= 1)).toBe(
+        true,
+      );
+    }
+  });
+  it("preserva a cobertura de sete dias com dois funcionários durante o rodízio", () => {
+    const cycle = generateRosterCycle({
+      ...planner,
+      employees: "2",
+      businessDays: [0, 1, 2, 3, 4, 5, 6],
+    });
+    expect(cycle).toHaveLength(2);
+    for (const week of cycle)
+      expect(rosterCoverage(week, [0, 1, 2, 3, 4, 5, 6]).every((day) => day.working >= 1)).toBe(
+        true,
+      );
+  });
+  it("mantém folgas nos dias fechados quando só há cinco dias de funcionamento", () => {
+    const cycle = generateRosterCycle({ ...planner, businessDays: [0, 1, 2, 3, 4] });
+    expect(cycle).toHaveLength(1);
+    expect(cycle[0]?.map((s) => s.restDays)).toEqual([
+      [5, 6],
+      [5, 6],
+      [5, 6],
+    ]);
+  });
+  it("confere o descanso real na passagem das semanas e no reinício do ciclo", () => {
+    const template = generateSchedule({ ...initialPlanner, hours: 40 });
+    const weeks = [
+      [0, 1],
+      [5, 6],
+    ].map((restDays) => template.map((row) => ({ ...row, off: restDays.includes(row.day) })));
+    expect(calculateCycleRest(weeks)).toEqual({ minRest: 900, maxRest: 6660, maxConsecutive: 10 });
+  });
+  it("não aprova silenciosamente transições com mais de seis dias de trabalho", () => {
+    const p = { ...planner, employees: "2", businessDays: [0, 1, 2, 3, 4, 5, 6] };
+    expect(
+      checkCompliance(p).risks.some((risk) => risk.includes("mais de seis dias consecutivos")),
+    ).toBe(true);
   });
 });

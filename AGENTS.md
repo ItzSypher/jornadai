@@ -39,3 +39,4 @@ use the editor.
 - Collective agreements are documentary records, not automatically matched or approved from CNAE alone; public results retain legal-validation pending status.
 
 - Generate print PDFs with flowing table pagination, analysis before a landscape nominal roster, and white backgrounds; this keeps results readable without fixed-position overlaps.
+- Generate weekly rotation as a repeating cycle of complete employee assignments and check actual cycle boundaries separately; this preserves coverage and exposes rest risks hidden by a single week.
