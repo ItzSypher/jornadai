@@ -26,4 +26,4 @@
 - [x] Incluir turno de funcionamento, expediente integral e 24 horas.
 - [x] Disponibilizar download do PDF pronto e contato Moura Tecnologia.
 - [x] Criar página de apresentação com acesso à ferramenta e verificar os fluxos.
-- [ ] Teste grátis único por e-mail: aviso “Você já fez um teste gratuito” ao informar o e-mail, bloqueio no servidor e liberação/bloqueio por e-mail no painel (contagem só pelo e-mail, confirmada pelo proprietário).
+- [x] Teste grátis único por e-mail: aviso “Você já fez um teste gratuito” ao informar o e-mail, bloqueio no servidor e liberação/bloqueio por e-mail no painel (contagem só pelo e-mail, confirmada pelo proprietário). Aviso, bloqueio e liberação conferidos no formulário e no painel; 52 testes aprovados.
