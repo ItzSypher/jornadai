@@ -7,6 +7,8 @@ import { generateRoster, rosterCoverage } from "./roster";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { publicAccessEnabled } from "./campaign";
 import { isProtectedSuperAdmin } from "./permissions";
+import { normalizeEmail, trialAllows, trialMessage } from "./trial";
+import { lookupTrial } from "./trial.server";
 const leadSchema = z.object({
   planner: plannerSchema,
   name: z.string().min(2).max(120),
@@ -35,6 +37,8 @@ export const saveSimulation = createServerFn({ method: "POST" })
       .single();
     if (!settings || !publicAccessEnabled(settings))
       throw new Error("O acesso está temporariamente bloqueado pela administração. Fale com Wallace Moura.");
+    const trial = await lookupTrial(data.email);
+    if (!trialAllows(trial)) throw new Error(trialMessage(trial));
     const { data: rules, error: rulesError } = await supabaseAdmin.from("labor_rules").select("*");
     if (rulesError) throw new Error("Não foi possível conferir as regras cadastradas.");
     const roster = generateRoster(data.planner);
@@ -55,7 +59,7 @@ export const saveSimulation = createServerFn({ method: "POST" })
         company: data.company,
         cnpj: data.planner.cnpj.replace(/\D/g, ""),
         contact_name: data.name,
-        email: data.email,
+        email: normalizeEmail(data.email),
         phone: data.phone,
         payload: data.planner,
         result,
@@ -66,6 +70,9 @@ export const saveSimulation = createServerFn({ method: "POST" })
     if (error) throw new Error("Não foi possível salvar a simulação. Tente novamente.");
     return { ...row, result };
   });
+export const checkTrial = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ email: z.string().email().max(160) }))
+  .handler(async ({ data }) => ({ status: await lookupTrial(data.email) }));
 export const publicParameters = createServerFn({ method: "GET" }).handler(async () => {
   const { createClient } = await import("@supabase/supabase-js");
   const key = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? "",
@@ -132,7 +139,7 @@ export const adminData = createServerFn({ method: "POST" })
       _role: "admin",
     });
     if (!admin) throw new Error("Esta conta ainda não tem permissão administrativa.");
-    const [simulations, agreements, rules, settings, roles] = await Promise.all([
+    const [simulations, agreements, rules, settings, roles, access] = await Promise.all([
       context.supabase
         .from("simulations")
         .select("*")
@@ -142,8 +149,9 @@ export const adminData = createServerFn({ method: "POST" })
       context.supabase.from("labor_rules").select("*"),
       context.supabase.from("app_settings").select("*").single(),
       context.supabase.from("user_roles").select("*"),
+      context.supabase.from("trial_access").select("email,status,updated_at"),
     ]);
-    for (const response of [simulations, agreements, rules, settings, roles])
+    for (const response of [simulations, agreements, rules, settings, roles, access])
       if (response.error) throw new Error("Não foi possível carregar o painel.");
     return {
       simulations: simulations.data ?? [],
@@ -151,6 +159,7 @@ export const adminData = createServerFn({ method: "POST" })
       rules: rules.data ?? [],
       settings: settings.data,
       roles: roles.data ?? [],
+      access: access.data ?? [],
       userId: context.userId,
     };
   });
@@ -206,6 +215,11 @@ export const adminMutate = createServerFn({ method: "POST" })
         role: z.enum(["admin", "user"]),
       }),
       z.object({
+        action: z.literal("access"),
+        email: z.string().email().max(160),
+        status: z.enum(["released", "blocked", "default"]),
+      }),
+      z.object({
         action: z.literal("delete"),
         table: z.enum(["labor_rules", "collective_agreements"]),
         id: z.string().uuid(),
@@ -249,7 +263,18 @@ export const adminMutate = createServerFn({ method: "POST" })
       return { ok: true };
     }
     let response;
-    if (data.action === "rule") {
+    if (data.action === "access") {
+      const email = normalizeEmail(data.email);
+      response =
+        data.status === "default"
+          ? await context.supabase.from("trial_access").delete().eq("email", email)
+          : await context.supabase.from("trial_access").upsert({
+              email,
+              status: data.status,
+              updated_at: new Date().toISOString(),
+              updated_by: context.userId,
+            });
+    } else if (data.action === "rule") {
       const { id, ...value } = data.value;
       response = await context.supabase
         .from("labor_rules")

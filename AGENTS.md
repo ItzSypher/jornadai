@@ -48,3 +48,4 @@ use the editor.
 - Keep the presentation at the index route and the usable planner at /planejador; distinct leaf metadata preserves direct access and discoverability.
 - Store operating modes in the simulation payload with a legacy default and resolve business windows separately from employee clock arithmetic; 24-hour opening is not a 24-hour employee shift or guaranteed hourly coverage.
 - Prepare public PDF blobs after consent, then expose one user-initiated action that delivers the ready file and opens Wallace Moura's personalized WhatsApp conversation; this preserves mobile activation and avoids duplicate leads.
+- Decide per-email trial access in the tested browser-safe trial module and enforce it on the server before inserting a lead; the early form check is advisory only and returns just a status, never customer records.

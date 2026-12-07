@@ -26,7 +26,8 @@ import { Header, Footer, Field, Choice, BrandName } from "./shared";
 import { initialPlanner, days, shortDays, type Planner } from "@/lib/journey/model";
 import { generateSchedule, calculate, duration, shift } from "@/lib/journey/calculator";
 import { checkCompliance, legalSources, disclaimer } from "@/lib/journey/compliance";
-import { publicParameters, publicRules, saveSimulation } from "@/lib/journey/functions";
+import { checkTrial, publicParameters, publicRules, saveSimulation } from "@/lib/journey/functions";
+import { normalizeEmail, trialAllows, trialMessage } from "@/lib/journey/trial";
 import { createReport } from "@/lib/journey/report";
 import { deliverFile } from "@/lib/download";
 import { operatingModes, businessLabel } from "@/lib/journey/business";
@@ -93,6 +94,43 @@ export function PlannerApp() {
   const [readyReport, setReadyReport] = useState<{ blob: Blob; filename: string; whatsappUrl: string } | null>(null);
   const [lead, setLead] = useState({ name: "", company: "", email: "", phone: "" });
   const save = useServerFn(saveSimulation);
+  const check = useServerFn(checkTrial);
+  const [trialNotice, setTrialNotice] = useState("");
+  const trialChecks = useRef(new Map<string, string>());
+  /** Advisory early check; the server repeats it before issuing the report. */
+  async function verifyTrial(rawEmail: string) {
+    const email = normalizeEmail(rawEmail);
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setTrialNotice("");
+      return true;
+    }
+    let notice = trialChecks.current.get(email);
+    if (notice === undefined) {
+      try {
+        const { status } = await check({ data: { email } });
+        notice = trialAllows(status) ? "" : trialMessage(status);
+        trialChecks.current.set(email, notice);
+      } catch {
+        notice = "";
+      }
+    }
+    setTrialNotice(notice);
+    return !notice;
+  }
+  const trialAlert = trialNotice ? (
+    <div role="alert" className="alert-warning full">
+      <p>{trialNotice}</p>
+      <Button asChild variant="outline" size="sm" className="mt-3">
+        <a
+          href={wallaceContactUrl("Olá, Wallace Moura! Já fiz meu teste gratuito no JORNADAI e gostaria de liberar um novo acesso.")}
+          target="_blank"
+          rel="noreferrer"
+        >
+          <MessageCircle /> Falar com Wallace Moura
+        </a>
+      </Button>
+    </div>
+  ) : null;
   const parameters = useQuery({
     queryKey: ["parameters"],
     queryFn: () => publicParameters(),
@@ -197,8 +235,9 @@ export function PlannerApp() {
       if (request === postalRequest.current) setPostalBusy(false);
     }
   }
-  function next() {
+  async function next() {
     setError("");
+    if (step === 0 && !(await verifyTrial(p.email))) return;
     if (step === 3) {
       const generated = generateSchedule(p);
       if (!calculate(generated, p.hours).valid) {
@@ -215,9 +254,11 @@ export function PlannerApp() {
     setError("");
     setConsent(false);
     setLeadOpen(true);
+    void verifyTrial(p.email);
   }
   async function report(e: React.FormEvent) {
     e.preventDefault();
+    if (!(await verifyTrial(lead.email))) return;
     setBusy(true);
     setError("");
     try {
@@ -239,6 +280,7 @@ export function PlannerApp() {
         whatsappUrl: wallaceJourneyUrl(planner, record.id),
       });
       setLeadOpen(false);
+      trialChecks.current.clear();
       setSuccess(`PDF pronto. Simulação ${record.id.slice(0, 8).toUpperCase()}: baixe o arquivo e abra a conversa personalizada com Wallace Moura.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível gerar o relatório.");
@@ -461,8 +503,20 @@ export function PlannerApp() {
                       "text",
                       true,
                     )}
-                    {text("email", "E-mail", "voce@empresa.com.br", "email")}
+                    <Field label="E-mail">
+                      <input
+                        type="email"
+                        placeholder="voce@empresa.com.br"
+                        value={p.email}
+                        onChange={(e) => {
+                          setTrialNotice("");
+                          update("email", e.target.value);
+                        }}
+                        onBlur={(e) => void verifyTrial(e.target.value)}
+                      />
+                    </Field>
                     {text("phone", "WhatsApp", "(00) 00000-0000", "tel")}
+                    {trialAlert}
                   </div>
                   <div className="info-note mt-6">
                     <Info size={16} className="mt-0.5 shrink-0" />
@@ -1217,7 +1271,13 @@ export function PlannerApp() {
                   type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
                   minLength={key === "phone" ? 10 : 2}
                   value={lead[key]}
-                  onChange={(e) => setLead({ ...lead, [key]: e.target.value })}
+                  onChange={(e) => {
+                    if (key === "email") setTrialNotice("");
+                    setLead({ ...lead, [key]: e.target.value });
+                  }}
+                  {...(key === "email"
+                    ? { onBlur: (e: React.FocusEvent<HTMLInputElement>) => void verifyTrial(e.target.value) }
+                    : {})}
                 />
               </Field>
             ))}
@@ -1235,12 +1295,13 @@ export function PlannerApp() {
                 O relatório incluirá os riscos identificados e não representa aprovação da escala.
               </p>
             )}
-            {error && (
+            {leadOpen && trialAlert}
+            {error && !trialNotice && (
               <p role="alert" className="text-xs text-destructive">
                 {error}
               </p>
             )}
-            <Button type="submit" disabled={!consent || busy} className="h-11 w-full">
+            <Button type="submit" disabled={!consent || busy || !!trialNotice} className="h-11 w-full">
               <Download />
               {busy ? "Preparando PDF e WhatsApp…" : "Preparar meu PDF e WhatsApp"}
             </Button>

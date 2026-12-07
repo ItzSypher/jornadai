@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Header, Footer, Field } from "@/components/journey/shared";
 import { adminData, adminMutate } from "@/lib/journey/functions";
 import { plannerSchema } from "@/lib/journey/model";
+import { normalizeEmail, trialStatus, type TrialStatus } from "@/lib/journey/trial";
 import { downloadReport } from "@/lib/journey/report";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
@@ -44,6 +45,7 @@ function Admin() {
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState("Contatos");
   const [search, setSearch] = useState("");
+  const [accessEmail, setAccessEmail] = useState("");
   const [editor, setEditor] = useState<{ kind: "rule" | "agreement"; id?: string } | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const getAdmin = useServerFn(adminData),
@@ -200,6 +202,48 @@ function Admin() {
         .includes(search.toLowerCase().replace(/[.\/-]/g, "")) ||
       r.company.toLowerCase().includes(search.toLowerCase()),
   );
+  const overrides = new Map((data.data?.access ?? []).map((row) => [row.email, row.status]));
+  const issued = new Map<string, number>();
+  for (const r of data.data?.simulations ?? [])
+    if (r.report_generated)
+      issued.set(normalizeEmail(r.email), (issued.get(normalizeEmail(r.email)) ?? 0) + 1);
+  const accessOf = (email: string): TrialStatus =>
+    trialStatus(overrides.get(normalizeEmail(email)), issued.get(normalizeEmail(email)) ?? 0);
+  const accessLabel: Record<TrialStatus, string> = {
+    available: "Teste grátis disponível",
+    used: "Teste grátis usado · sem acesso",
+    released: "Liberado por você",
+    blocked: "Bloqueado por você",
+  };
+  const accessControls = (email: string) => {
+    const status = accessOf(email);
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span
+          className={`text-[11px] font-semibold ${status === "released" || status === "available" ? "text-foreground" : "text-destructive"}`}
+        >
+          {accessLabel[status]}
+        </span>
+        {status !== "released" && (
+          <Button size="sm" disabled={busy} onClick={() => action({ action: "access", email, status: "released" })}>
+            Liberar
+          </Button>
+        )}
+        {status !== "blocked" && (
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => action({ action: "access", email, status: "blocked" })}>
+            Bloquear
+          </Button>
+        )}
+        {(status === "released" || status === "blocked") && (
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => action({ action: "access", email, status: "default" })}>
+            Voltar ao padrão
+          </Button>
+        )}
+      </div>
+    );
+  };
+  const contactEmails = new Set((data.data?.simulations ?? []).map((r) => normalizeEmail(r.email)));
+  const otherOverrides = [...overrides.keys()].filter((email) => !contactEmails.has(email));
   return (
     <>
       <Header />
@@ -393,6 +437,51 @@ function Admin() {
                         Exportar CSV
                       </Button>
                     </div>
+                    {tab === "Contatos" && (
+                      <section className="form-panel mb-5 p-5">
+                        <h2 className="text-sm font-semibold">Liberação do teste grátis</h2>
+                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                          Cada e-mail emite um relatório grátis e depois perde o acesso. Libere ou
+                          bloqueie um e-mail aqui ou direto em cada contato da lista.
+                        </p>
+                        <form
+                          className="mt-4 flex flex-wrap items-end gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void action({ action: "access", email: accessEmail, status: "released" }).then(() => setAccessEmail(""));
+                          }}
+                        >
+                          <Field label="E-mail do cliente">
+                            <input
+                              required
+                              type="email"
+                              placeholder="cliente@empresa.com.br"
+                              value={accessEmail}
+                              onChange={(e) => setAccessEmail(e.target.value)}
+                            />
+                          </Field>
+                          <Button disabled={busy}>Liberar e-mail</Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={busy || !/^\S+@\S+\.\S+$/.test(accessEmail)}
+                            onClick={() => void action({ action: "access", email: accessEmail, status: "blocked" }).then(() => setAccessEmail(""))}
+                          >
+                            Bloquear e-mail
+                          </Button>
+                        </form>
+                        {otherOverrides.length > 0 && (
+                          <ul className="mt-4 space-y-3 border-t border-border pt-4">
+                            {otherOverrides.map((email) => (
+                              <li key={email} className="text-xs">
+                                <b>{email}</b>
+                                {accessControls(email)}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    )}
                     <div className="overflow-x-auto form-panel">
                       <table className="schedule-table">
                         <thead>
@@ -437,6 +526,7 @@ function Admin() {
                                       </Button>
                                     </div>
                                   )}
+                                  {tab === "Contatos" && accessControls(r.email)}
                                 </td>
                                 <td>{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
                                 <td>
