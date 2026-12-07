@@ -5,6 +5,7 @@ import { calculate } from "./calculator";
 import { checkCompliance } from "./compliance";
 import { generateRoster, rosterCoverage } from "./roster";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { publicAccessEnabled } from "./campaign";
 const leadSchema = z.object({
   planner: plannerSchema,
   name: z.string().min(2).max(120),
@@ -28,16 +29,11 @@ export const saveSimulation = createServerFn({ method: "POST" })
       throw new Error("Limite de relatórios por hora atingido. Tente novamente mais tarde.");
     const { data: settings } = await supabaseAdmin
       .from("app_settings")
-      .select("monthly_factor,free_access_starts_at,free_access_ends_at")
+      .select("monthly_factor,public_access_enabled")
       .eq("id", 1)
       .single();
-    const now = Date.now();
-    if (
-      !settings ||
-      now < Date.parse(settings.free_access_starts_at) ||
-      now >= Date.parse(settings.free_access_ends_at)
-    )
-      throw new Error("A liberação geral de 48 horas foi encerrada. Fale com Wallace Moura para consultar o acesso.");
+    if (!settings || !publicAccessEnabled(settings))
+      throw new Error("O acesso está temporariamente bloqueado pela administração. Fale com Wallace Moura.");
     const { data: rules, error: rulesError } = await supabaseAdmin.from("labor_rules").select("*");
     if (rulesError) throw new Error("Não foi possível conferir as regras cadastradas.");
     const roster = generateRoster(data.planner);
@@ -87,15 +83,14 @@ export const publicParameters = createServerFn({ method: "GET" }).handler(async 
   });
   const { data, error } = await client
     .from("app_settings")
-    .select("whatsapp,monthly_factor,free_access_starts_at,free_access_ends_at")
+    .select("whatsapp,monthly_factor,public_access_enabled")
     .eq("id", 1)
     .single();
   if (error) throw new Error("Não foi possível carregar os parâmetros.");
   return data as {
     whatsapp: string;
     monthly_factor: number;
-    free_access_starts_at: string;
-    free_access_ends_at: string;
+    public_access_enabled: boolean;
   };
 });
 export const publicRules = createServerFn({ method: "GET" }).handler(async () => {
@@ -201,6 +196,7 @@ export const adminMutate = createServerFn({ method: "POST" })
         value: z.object({
           whatsapp: z.string().max(25),
           monthly_factor: z.coerce.number().min(1).max(6),
+          public_access_enabled: z.boolean(),
         }),
       }),
       z.object({
@@ -235,6 +231,11 @@ export const adminMutate = createServerFn({ method: "POST" })
       }
       if (!found) throw new Error("Peça ao usuário que crie sua conta primeiro.");
       if (found === context.userId) throw new Error("Não altere sua própria permissão.");
+      const { data: ownerRoles, error: ownerError } = await context.supabase
+        .from("user_roles").select("role").eq("user_id", found);
+      if (ownerError) throw new Error("Não foi possível conferir a permissão da conta.");
+      if (ownerRoles?.some((row) => row.role === "super_admin"))
+        throw new Error("O super administrador não pode ser alterado por este formulário.");
       const { error: delError } = await supabaseAdmin
         .from("user_roles")
         .delete()

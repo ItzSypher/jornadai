@@ -13,6 +13,7 @@ import { adminData, adminMutate } from "@/lib/journey/functions";
 import { plannerSchema } from "@/lib/journey/model";
 import { downloadReport } from "@/lib/journey/report";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
@@ -323,7 +324,7 @@ function Admin() {
                   GESTÃO JORNADAI
                 </span>
                 <h1 className="headline mt-2">Painel de jornadas</h1>
-                <p className="mt-2 text-xs text-muted-foreground">{session.user.email}</p>
+                <p className="mt-2 text-xs text-muted-foreground">{session.user.email}{data.data?.roles.some((r) => r.user_id === session.user.id && r.role === "super_admin") ? " · Super administrador" : ""}</p>
               </div>
               <Button variant="outline" onClick={() => supabase.auth.signOut()}>
                 <LogOut />
@@ -558,10 +559,18 @@ function Admin() {
                         value: {
                           whatsapp: String(values.get("whatsapp")),
                           monthly_factor: Number(values.get("factor")),
+                          public_access_enabled: values.get("public_access_enabled") === "on",
                         },
                       });
                     }}
                   >
+                    <div className="flex items-center justify-between gap-4 border-b border-border pb-5">
+                      <div>
+                        <label htmlFor="public-access" className="text-sm font-semibold">Liberar uso do aplicativo</label>
+                        <p className="mt-1 text-xs text-muted-foreground">Sem prazo automático. O painel continua acessível quando o aplicativo estiver bloqueado.</p>
+                      </div>
+                      <Switch id="public-access" name="public_access_enabled" defaultChecked={data.data?.settings?.public_access_enabled ?? true} />
+                    </div>
                     <Field label="WhatsApp Moura (país + DDD + número)">
                       <input
                         name="whatsapp"
@@ -625,7 +634,7 @@ function Admin() {
                       {data.data?.roles.map((r) => (
                         <p key={r.id} className="text-xs text-muted-foreground">
                           {r.user_id.slice(0, 8)}… ·{" "}
-                          {r.role === "admin" ? "Administrador" : "Usuário"}
+                          {r.role === "super_admin" ? "Super administrador" : r.role === "admin" ? "Administrador" : "Usuário"}
                         </p>
                       ))}
                     </div>

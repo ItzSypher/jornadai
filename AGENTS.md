@@ -36,6 +36,8 @@ use the editor.
 - Compute in integer clock minutes and handle overnight shifts and cyclic weekly rests; salary and reduced night-hour calculations require a separate validated implementation.
 - Require server-validated consent before privileged insertion of public simulation leads; never expose private simulations to anonymous clients.
 - Authorize administration through the protected user_roles table on every server operation; new accounts never receive admin privileges automatically.
+- Super administrators inherit administrator access through has_role and cannot be demoted through the ordinary user editor; this protects the owner's access.
+- Gate public planning and lead creation with the persisted manual access flag, not campaign dates; the admin panel remains accessible while public use is blocked.
 - Collective agreements are documentary records, not automatically matched or approved from CNAE alone; public results retain legal-validation pending status.
 
 - Generate print PDFs with flowing table pagination, analysis before a landscape nominal roster, and white backgrounds; this keeps results readable without fixed-position overlaps.

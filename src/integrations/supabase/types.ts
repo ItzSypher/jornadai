@@ -20,6 +20,7 @@ export type Database = {
           free_access_starts_at: string
           id: number
           monthly_factor: number
+          public_access_enabled: boolean
           whatsapp: string
         }
         ComputedFields: never
@@ -28,6 +29,7 @@ export type Database = {
           free_access_starts_at: string
           id?: number
           monthly_factor?: number
+          public_access_enabled?: boolean
           whatsapp?: string
         }
         Update: {
@@ -35,6 +37,7 @@ export type Database = {
           free_access_starts_at?: string
           id?: number
           monthly_factor?: number
+          public_access_enabled?: boolean
           whatsapp?: string
         }
         Relationships: []
@@ -198,7 +201,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "admin" | "user"
+      app_role: "admin" | "user" | "super_admin"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -326,7 +329,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "user"],
+      app_role: ["admin", "user", "super_admin"],
     },
   },
 } as const

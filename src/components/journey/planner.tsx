@@ -37,7 +37,7 @@ import {
   rosterCoverage,
 } from "@/lib/journey/roster";
 import { lookupPostalAddress } from "@/lib/journey/postal-address";
-import { campaignRemaining, campaignStatus } from "@/lib/journey/campaign";
+import { publicAccessEnabled } from "@/lib/journey/campaign";
 import { wallaceContactUrl, wallaceJourneyUrl } from "@/lib/journey/contact";
 import { RosterTable } from "./roster-table";
 const steps = [
@@ -97,21 +97,15 @@ export function PlannerApp() {
     queryKey: ["parameters"],
     queryFn: () => publicParameters(),
     staleTime: 60000,
+    refetchInterval: 60000,
   });
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
   const ruleQuery = useQuery({
     queryKey: ["public-rules"],
     queryFn: () => publicRules(),
     staleTime: 60000,
   });
   const factor = Number(parameters.data?.monthly_factor ?? 5);
-  const access = parameters.data
-    ? campaignStatus(parameters.data.free_access_starts_at, parameters.data.free_access_ends_at, now)
-    : null;
+  const access = publicAccessEnabled(parameters.data);
   const rows = p.rows.length ? p.rows : generateSchedule(p);
   const cycle = generateRosterCycle({ ...p, rows });
   const selectedWeek = rosterWeek % cycle.length;
@@ -257,24 +251,22 @@ export function PlannerApp() {
     await deliverFile(readyReport.blob, readyReport.filename);
     window.location.assign(readyReport.whatsappUrl);
   }
-  if (access && access !== "active") {
+  if (!access) {
     return (
       <>
         <Header />
         <main className="page-wrap py-10">
           <section className="form-panel mx-auto max-w-2xl">
             <div className="panel-head">
-              <h1 className="headline">{access === "expired" ? "A liberação gratuita terminou" : "A liberação geral começa em breve"}</h1>
+              <h1 className="headline">{parameters.isPending ? "Carregando acesso…" : parameters.isError ? "Não foi possível conferir o acesso" : "Acesso temporariamente indisponível"}</h1>
               <p className="mt-4 text-sm leading-6 text-muted-foreground">
-                {access === "expired"
-                  ? "A campanha única de 48 horas foi encerrada. Fale com Wallace Moura para consultar as opções de acesso ao JORNADAI."
-                  : "O JORNADAI estará aberto para todos durante a campanha única de 48 horas."}
+                {parameters.isPending ? "Aguarde um momento." : parameters.isError ? "Tente novamente em instantes." : "O uso do JORNADAI foi pausado pela administração. Fale com Wallace Moura para consultar o acesso."}
               </p>
             </div>
             <div className="panel-body">
               <Button asChild className="h-11 w-full">
                 <a
-                  href={wallaceContactUrl("Olá, Wallace Moura! Gostaria de consultar o acesso ao JORNADAI após a campanha gratuita de 48 horas.")}
+                  href={wallaceContactUrl("Olá, Wallace Moura! Gostaria de consultar a liberação do acesso ao JORNADAI.")}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -306,9 +298,9 @@ export function PlannerApp() {
               o seu gerenciador de jornada
             </p>
           </div>
-          {access === "active" && parameters.data && (
+          {access && (
             <p className="pb-1 text-xs text-muted-foreground">
-              Uso gratuito para todos · {campaignRemaining(parameters.data.free_access_ends_at, now)} restantes
+              Uso gratuito para todos
             </p>
           )}
         </div>

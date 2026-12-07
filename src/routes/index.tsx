@@ -4,7 +4,7 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandName } from "@/components/journey/shared";
 import { publicParameters } from "@/lib/journey/functions";
-import { campaignStatus } from "@/lib/journey/campaign";
+import { publicAccessEnabled } from "@/lib/journey/campaign";
 import { wallaceContactUrl } from "@/lib/journey/contact";
 
 export const Route = createFileRoute("/")({
@@ -111,16 +111,11 @@ function Presentation() {
     queryFn: () => publicParameters(),
     staleTime: 60_000,
   });
-  const access = parameters.data
-    ? campaignStatus(parameters.data.free_access_starts_at, parameters.data.free_access_ends_at)
-    : null;
-  const offer = access === "active"
-    ? "48 horas de uso gratuito para todos. Não é preciso criar uma conta."
-    : access === "expired"
-      ? "A campanha gratuita terminou. Fale com a Moura para consultar o acesso."
-      : access === "upcoming"
-        ? "A liberação geral de 48 horas começa em breve."
-        : "Escala 5x2, rodízio semanal e PDF mensal.";
+  const offer = publicAccessEnabled(parameters.data)
+    ? "Uso gratuito para todos. Não é preciso criar uma conta."
+    : parameters.data
+      ? "Acesso pausado pela administração. Fale com a Moura para consultar a liberação."
+      : "Escala 5x2, rodízio semanal e PDF mensal.";
 
   return (
     <div className="landing-page">
