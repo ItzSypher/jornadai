@@ -37,6 +37,7 @@ use the editor.
 - Require server-validated consent before privileged insertion of public simulation leads; never expose private simulations to anonymous clients.
 - Authorize administration through the protected user_roles table on every server operation; new accounts never receive admin privileges automatically.
 - Super administrators inherit administrator access through has_role and cannot be demoted through the ordinary user editor; this protects the owner's access.
+- Keep protected-role detection in a tested browser-safe permissions module and enforce it after server authorization; UI labels never grant privileges.
 - Gate public planning and lead creation with the persisted manual access flag, not campaign dates; the admin panel remains accessible while public use is blocked.
 - Collective agreements are documentary records, not automatically matched or approved from CNAE alone; public results retain legal-validation pending status.
 

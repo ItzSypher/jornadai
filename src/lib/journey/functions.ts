@@ -6,6 +6,7 @@ import { checkCompliance } from "./compliance";
 import { generateRoster, rosterCoverage } from "./roster";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { publicAccessEnabled } from "./campaign";
+import { isProtectedSuperAdmin } from "./permissions";
 const leadSchema = z.object({
   planner: plannerSchema,
   name: z.string().min(2).max(120),
@@ -234,7 +235,7 @@ export const adminMutate = createServerFn({ method: "POST" })
       const { data: ownerRoles, error: ownerError } = await context.supabase
         .from("user_roles").select("role").eq("user_id", found);
       if (ownerError) throw new Error("Não foi possível conferir a permissão da conta.");
-      if (ownerRoles?.some((row) => row.role === "super_admin"))
+      if (isProtectedSuperAdmin(ownerRoles ?? []))
         throw new Error("O super administrador não pode ser alterado por este formulário.");
       const { error: delError } = await supabaseAdmin
         .from("user_roles")

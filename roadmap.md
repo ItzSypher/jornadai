@@ -1,6 +1,7 @@
 # Planejador Moura
-- [ ] Retirar o prazo de 48 horas e permitir bloqueio/liberação manual no painel.
-- [ ] Autorizar a conta existente wallacemouraadm@gmail.com como super administrador e verificar o painel.
+- [x] Retirar o prazo de 48 horas e permitir bloqueio/liberação manual no painel; acesso público e controle conferidos.
+- [x] Autorizar a conta existente wallacemouraadm@gmail.com como super administrador; painel real conferido com a conta principal.
+- [x] Destacar no painel os contatos de quem preencheu para Wallace revisar; 11 registros reais, busca e ações de contato conferidos.
 - [x] Reformular a landing page e a responsividade com as diretrizes da taste-skill, removendo badges e ícones genéricos de IA; 1440, 768, 390 e 320 px verificados sem overflow.
 - [x] Após a coleta do lead, preparar o PDF e abrir o WhatsApp do Wallace (21 96688-8862) com mensagem personalizada; download real e destino verificados.
 - [x] Liberar uma campanha geral de uso gratuito por 48 horas, com contador e encerramento no servidor; duração exata conferida no banco e testada.

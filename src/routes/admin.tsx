@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import type { Session } from "@supabase/supabase-js";
-import { LogOut, Download, Search, Plus, Save, Trash2, ArrowLeft, ShieldCheck } from "lucide-react";
+import { LogOut, Download, Search, Plus, Save, Trash2, ArrowLeft, ShieldCheck, Mail, MessageCircle } from "lucide-react";
 import { LovableMark } from "@lovable.dev/cloud-auth-js/react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
@@ -42,7 +42,7 @@ function Admin() {
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState("Simulações");
+  const [tab, setTab] = useState("Contatos");
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState<{ kind: "rule" | "agreement"; id?: string } | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -195,7 +195,7 @@ function Admin() {
   }
   const simulations = (data.data?.simulations ?? []).filter(
     (r) =>
-      `${r.company} ${r.cnpj} ${r.email}`
+      `${r.company} ${r.cnpj} ${r.email} ${r.contact_name} ${r.phone}`
         .toLowerCase()
         .includes(search.toLowerCase().replace(/[.\/-]/g, "")) ||
       r.company.toLowerCase().includes(search.toLowerCase()),
@@ -349,6 +349,7 @@ function Admin() {
               <>
                 <div className="mb-6 flex flex-wrap gap-2 border-b border-border pb-4">
                   {[
+                    "Contatos",
                     "Simulações",
                     "Empresas",
                     "Relatórios",
@@ -374,15 +375,15 @@ function Admin() {
                     {message}
                   </p>
                 )}
-                {["Simulações", "Empresas", "Relatórios"].includes(tab) && (
+                {["Contatos", "Simulações", "Empresas", "Relatórios"].includes(tab) && (
                   <>
                     <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <Search size={16} />
                         <input
                           className="rounded border border-input bg-card p-2"
-                          aria-label="Pesquisar CNPJ ou empresa"
-                          placeholder="Pesquisar CNPJ ou empresa"
+                          aria-label="Pesquisar contatos ou empresas"
+                          placeholder="Nome, empresa, e-mail ou WhatsApp"
                           value={search}
                           onChange={(e) => setSearch(e.target.value)}
                         />
@@ -397,7 +398,7 @@ function Admin() {
                         <thead>
                           <tr>
                             <th>Empresa / CNPJ</th>
-                            <th>Contato</th>
+                            <th>Responsável / Contato</th>
                             <th>Data</th>
                             <th>Relatório</th>
                           </tr>
@@ -421,11 +422,21 @@ function Admin() {
                                   {r.cnpj || "CNPJ não informado"}
                                 </td>
                                 <td>
-                                  {r.contact_name}
+                                  <b>{r.contact_name}</b>
                                   <br />
                                   {r.email}
                                   <br />
                                   {r.phone}
+                                  {tab === "Contatos" && (
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                      <Button asChild variant="outline" size="sm">
+                                        <a href={`mailto:${encodeURIComponent(r.email)}`}><Mail /> E-mail</a>
+                                      </Button>
+                                      <Button asChild variant="outline" size="sm">
+                                        <a href={`https://wa.me/${r.phone.replace(/\D/g, "").startsWith("55") && r.phone.replace(/\D/g, "").length >= 12 ? r.phone.replace(/\D/g, "") : `55${r.phone.replace(/\D/g, "")}`}?text=${encodeURIComponent(`Olá, ${r.contact_name}! Aqui é Wallace Moura. Recebi a simulação de jornada da empresa ${r.company} pelo JORNADAI e gostaria de revisar a escala com você.`)}`} target="_blank" rel="noreferrer"><MessageCircle /> WhatsApp</a>
+                                      </Button>
+                                    </div>
+                                  )}
                                 </td>
                                 <td>{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
                                 <td>
