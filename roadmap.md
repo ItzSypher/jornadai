@@ -1,4 +1,5 @@
 # Planejador Moura
+- [x] Corrigir o mapa do site com páginas públicas e referência nas regras dos buscadores; XML com / e /planejador, exclusão da administração e resposta HTTP 200 verificados, 54 testes aprovados.
 - [x] Retirar o prazo de 48 horas e permitir bloqueio/liberação manual no painel; acesso público e controle conferidos.
 - [x] Autorizar a conta existente wallacemouraadm@gmail.com como super administrador; painel real conferido com a conta principal.
 - [x] Destacar no painel os contatos de quem preencheu para Wallace revisar; 11 registros reais, busca e ações de contato conferidos.

@@ -8,6 +8,7 @@ import { publicAccessEnabled } from "@/lib/journey/campaign";
 import { wallaceContactUrl } from "@/lib/journey/contact";
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "JORNADAI: escala 5x2 e PDF mensal para sua equipe" },

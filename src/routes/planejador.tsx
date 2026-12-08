@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PlannerApp } from "@/components/journey/planner";
 
 export const Route = createFileRoute("/planejador")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: "JORNADAI — Gerenciador de jornada 5x2" },

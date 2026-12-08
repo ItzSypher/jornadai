@@ -16,6 +16,7 @@ import { downloadReport } from "@/lib/journey/report";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 export const Route = createFileRoute("/admin")({
+  staticData: { sitemap: "exclude-subtree" },
   head: () => ({
     meta: [
       { title: "JORNADAI — Administração de Jornadas" },
