@@ -74,32 +74,15 @@ export const checkTrial = createServerFn({ method: "POST" })
   .inputValidator(z.object({ email: z.string().email().max(160) }))
   .handler(async ({ data }) => ({ status: await lookupTrial(data.email) }));
 export const publicParameters = createServerFn({ method: "GET" }).handler(async () => {
-  const { createClient } = await import("@supabase/supabase-js");
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"] ?? "",
-    url = process.env["SUPABASE_URL"] ?? "";
-  const client = createClient(url, key, {
-    auth: { persistSession: false },
-    global: {
-      fetch: (input, init) => {
-        const headers = new Headers(init?.headers);
-        if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`)
-          headers.delete("Authorization");
-        headers.set("apikey", key);
-        return fetch(input, { ...init, headers });
-      },
-    },
-  });
-  const { data, error } = await client
+  // Keep the complete settings row admin-only; expose only the fields the public planner needs.
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
     .from("app_settings")
     .select("whatsapp,monthly_factor,public_access_enabled")
     .eq("id", 1)
     .single();
   if (error) throw new Error("Não foi possível carregar os parâmetros.");
-  return data as {
-    whatsapp: string;
-    monthly_factor: number;
-    public_access_enabled: boolean;
-  };
+  return data;
 });
 export const publicRules = createServerFn({ method: "GET" }).handler(async () => {
   // Public projection contains normative parameters only, not collective agreements or customer records.

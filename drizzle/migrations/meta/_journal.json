@@ -36,6 +36,13 @@
       "when": 1796666878240,
       "tag": "0004_trial_access_per_email",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796830242508,
+      "tag": "0005_restrict_app_settings_to_admins",
+      "breakpoints": true
     }
   ]
 }
