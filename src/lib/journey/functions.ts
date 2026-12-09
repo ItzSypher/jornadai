@@ -50,7 +50,7 @@ export const saveSimulation = createServerFn({ method: "POST" })
         restDays: schedule.restDays,
         ...calculate(schedule.rows, data.planner.hours, monthlyFactor),
       })),
-      coverage: rosterCoverage(roster, data.planner.businessDays),
+      coverage: rosterCoverage(roster, data.planner),
       compliance: checkCompliance(data.planner, rules ?? []),
     };
     const { data: row, error } = await supabaseAdmin

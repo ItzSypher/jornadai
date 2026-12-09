@@ -1,7 +1,7 @@
 import { calculate, calculateCycleRest, shift } from "./calculator";
 import { businessWindow } from "./business";
 import { days, type Planner } from "./model";
-import { generateRosterCycle, rosterCoverage } from "./roster";
+import { coverageGapLabel, generateRosterCycle, rosterCoverage } from "./roster";
 export const pendingText =
   "Enquadramento sindical pendente de confirmação. A simulação matemática não representa homologação jurídica da jornada.";
 export const disclaimer =
@@ -132,11 +132,20 @@ export function checkCompliance(p: Planner, rules: LaborRule[] = []) {
       "Funcionamento 24 horas: a escala apresentada não garante cobertura de todos os turnos. Conferir equipe por horário, intervalos e trabalho noturno antes de aplicar.",
     );
   const uncovered = cycle
-    .flatMap((week) => rosterCoverage(week, p.businessDays))
-    .filter((day) => day.working === 0);
+    .flatMap((week, weekIndex) =>
+      rosterCoverage(week, p)
+        .filter((day) => !day.covered)
+        .map((day) => ({ ...day, weekIndex })),
+    );
   if (uncovered.length)
-    warnings.push(
-      `Cobertura sem funcionário em ${[...new Set(uncovered.map((day) => days[day.day]))].join(", ")}. Ajuste a equipe ou os dias de funcionamento.`,
+    risks.push(
+      `Cobertura sem funcionário: ${uncovered
+        .slice(0, 8)
+        .map(
+          (day) =>
+            `${days[day.day]}${cycle.length > 1 ? ` (semana ${day.weekIndex + 1})` : ""} ${day.gaps.map(coverageGapLabel).join(", ")}`,
+        )
+        .join("; ")}. Ajuste a equipe, os horários ou o funcionamento; a organização de picos é interna.`,
     );
   if (p.regime !== "CLT")
     warnings.push("Regime diferente de CLT: referências gerais podem não se aplicar.");

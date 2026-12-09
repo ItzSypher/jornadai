@@ -87,6 +87,12 @@ describe("Dados de jornada para impressão", () => {
       hours: 40,
       start: "22:00",
       breakMinutes: 0,
+      operatingMode: "overnight",
+      dailyBusiness: initialPlanner.dailyBusiness.map((day) => ({
+        ...day,
+        open: "18:00",
+        close: "06:00",
+      })),
     });
     const groups = reportAdjustments([{ name: "Ana", restDays: [5, 6], rows }]);
     expect(groups[0]?.row).toMatchObject({ start: "22:00", end: "06:00", breakMinutes: 0 });

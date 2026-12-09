@@ -1,4 +1,4 @@
-import { generateRosterCycle, rosterCoverage } from "./roster";
+import { coverageGapLabel, generateRosterCycle, rosterCoverage } from "./roster";
 import type { Planner } from "./model";
 import { days, shortDays } from "./model";
 import { calculate, duration, generateSchedule, shift } from "./calculator";
@@ -175,7 +175,7 @@ export async function createReport(
           const row = schedule.rows.find((item) => item.day === day);
           return !row || row.off
             ? "FOLGA"
-            : `${row.start} - ${row.end}${shift(row).end >= 1440 ? " (+1)" : ""}`;
+            : `${row.start} - ${row.end}${shift(row).end >= 1440 ? " (+1)" : ""}\n${duration(shift(row).worked)} efetivas`;
         }),
       ]),
     ]),
@@ -195,6 +195,22 @@ export async function createReport(
           `Escala 5x2 | Semana ${weekIndex + 1} de ${cycle.length}`,
         ],
       ],
+    );
+    table(
+      ["Funcionário", "Horas semanais", "Mensal estimado", "Dias trabalhados"],
+      weekSchedules.map((schedule) => {
+        const result = calculate(schedule.rows, p.hours, monthlyFactor);
+        return [
+          schedule.name,
+          duration(result.total),
+          duration(result.monthly),
+          `${result.workingDays} dias | ${schedule.rows
+            .filter((row) => !row.off)
+            .map((row) => `${shortDays[row.day]} ${duration(shift(row).worked)}`)
+            .join(" | ")}`,
+        ];
+      }),
+      { fontSize: 8, firstWidth: 38 },
     );
     table(
       ["Funcionário", ...shortDays, "Semana / diferença"],
@@ -242,7 +258,7 @@ export async function createReport(
       }),
       { fontSize: 8.5, firstWidth: 38 },
     );
-    const coverage = rosterCoverage(weekSchedules, p.businessDays);
+    const coverage = rosterCoverage(weekSchedules, p);
     table(
       ["Cobertura diária da equipe", "Observação"],
       [
@@ -250,10 +266,10 @@ export async function createReport(
           coverage
             .map(
               (day) =>
-                `${shortDays[day.day]}: ${day.working} trabalhando / ${day.resting} de folga${day.working === 0 ? " - SEM COBERTURA" : ""}`,
+                `${shortDays[day.day]}: ${day.working} trabalhando / ${day.resting} de folga | ${day.covered ? "expediente coberto" : `SEM COBERTURA ${day.gaps.map(coverageGapLabel).join(", ")}`}`,
             )
             .join("; "),
-          "Cobertura por dia, não por faixa horária. Intervalos não integram a jornada efetiva. (+1): dia seguinte.",
+          "Cobertura por horário, incluindo intervalos. Picos de movimento são organização interna. (+1): dia seguinte.",
         ],
       ],
       { fontSize: 8 },

@@ -23,7 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Header, Footer, Field, Choice, BrandName } from "./shared";
-import { initialPlanner, days, shortDays, type Planner } from "@/lib/journey/model";
+import { initialPlanner, days, shortDays, type Planner, type ScheduleRow } from "@/lib/journey/model";
 import { generateSchedule, calculate, duration, shift } from "@/lib/journey/calculator";
 import { checkCompliance, legalSources, disclaimer } from "@/lib/journey/compliance";
 import { checkTrial, publicParameters, publicRules, saveSimulation } from "@/lib/journey/functions";
@@ -33,6 +33,7 @@ import { deliverFile } from "@/lib/download";
 import { operatingModes, businessLabel } from "@/lib/journey/business";
 import {
   contractualHours,
+  coverageGapLabel,
   generateRosterCycle,
   resizeEmployeeNames,
   rosterCoverage,
@@ -162,7 +163,7 @@ export function PlannerApp() {
   const averageLabel = averageTotals.every((total) => total === averageTotals[0])
     ? duration(result.average)
     : `${duration(Math.min(...averageTotals))}–${duration(Math.max(...averageTotals))}`;
-  const coverage = rosterCoverage(roster, p.businessDays);
+  const coverage = rosterCoverage(roster, p);
   const previewRows = generateSchedule(p);
   const previewCycle = generateRosterCycle({ ...p, rows: previewRows });
   const previewRoster = previewCycle[rosterWeek % previewCycle.length] ?? [];
@@ -198,6 +199,19 @@ export function PlannerApp() {
     ) : null;
   function update<K extends keyof Planner>(key: K, value: Planner[K]) {
     setP((old) => ({ ...old, [key]: value }));
+    setSuccess("");
+    setReadyReport(null);
+  }
+  function updateRows(change: (rows: ScheduleRow[]) => ScheduleRow[]) {
+    setP((old) => ({
+      ...old,
+      hourDistribution: "custom",
+      rows: change(
+        old.rows.length === 7
+          ? old.rows
+          : generateSchedule({ ...old, hourDistribution: "automatic" }),
+      ),
+    }));
     setSuccess("");
     setReadyReport(null);
   }
@@ -735,6 +749,28 @@ export function PlannerApp() {
               {step === 3 && (
                 <>
                   <div className="fields">
+                    <Field label="Como distribuir as horas da semana" full>
+                      <select
+                        value={p.hourDistribution}
+                        onChange={(e) => {
+                          const mode = e.target.value as Planner["hourDistribution"];
+                          setP((old) => ({
+                            ...old,
+                            hourDistribution: mode,
+                            rows:
+                              mode === "custom"
+                                ? generateSchedule({ ...old, hourDistribution: "automatic" })
+                                : old.rows,
+                          }));
+                          setReadyReport(null);
+                        }}
+                      >
+                        <option value="automatic">
+                          Distribuir igualmente e compensar dias com horário reduzido
+                        </option>
+                        <option value="custom">Indicar os horários padrão de cada dia</option>
+                      </select>
+                    </Field>
                     <Field label="Preferência para distribuir as folgas" full>
                       <select
                         value={p.restMode}
@@ -854,6 +890,62 @@ export function PlannerApp() {
                       <input readOnly value={previewRows.find((r) => !r.off)?.end ?? "—"} />
                     </Field>
                   </div>
+                  {p.hourDistribution === "custom" && (
+                    <div className="mt-6 space-y-4">
+                      <p className="text-xs leading-5 text-muted-foreground">
+                        Informe os horários para quem trabalha em cada dia. Dias fechados permanecem
+                        como folga; a cobertura de todo o expediente será conferida no resultado.
+                      </p>
+                      {(p.rows.length === 7 ? p.rows : previewRows).map((row) => (
+                        <div key={row.day} className="rounded-lg border border-border p-3">
+                          <h3 className="mb-3 text-xs font-semibold">
+                            {days[row.day]} {closedDays.includes(row.day) ? "— empresa fechada" : ""}
+                          </h3>
+                          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                            {(["start", "end", "breakStart"] as const).map((key, index) => (
+                              <Field
+                                key={key}
+                                label={["Entrada", "Saída", "Início do intervalo"][index] ?? key}
+                              >
+                                <input
+                                  type="time"
+                                  disabled={closedDays.includes(row.day)}
+                                  value={row[key]}
+                                  onChange={(e) =>
+                                    updateRows((current) =>
+                                      current.map((item) =>
+                                        item.day === row.day
+                                          ? { ...item, [key]: e.target.value }
+                                          : item,
+                                      ),
+                                    )
+                                  }
+                                />
+                              </Field>
+                            ))}
+                            <Field label="Intervalo (min)">
+                              <input
+                                type="number"
+                                min="0"
+                                max="240"
+                                disabled={closedDays.includes(row.day)}
+                                value={row.breakMinutes}
+                                onChange={(e) =>
+                                  updateRows((current) =>
+                                    current.map((item) =>
+                                      item.day === row.day
+                                        ? { ...item, breakMinutes: Number(e.target.value) }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                              />
+                            </Field>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="mt-6">
                     {weekSelector(previewCycle)}
                     <RosterTable schedules={previewRoster} />
@@ -910,6 +1002,7 @@ export function PlannerApp() {
                           <th>Dia</th>
                           <th>Trabalhando</th>
                           <th>De folga</th>
+                          <th>Cobertura do expediente</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -922,6 +1015,11 @@ export function PlannerApp() {
                               {day.working} funcionário(s)
                             </td>
                             <td>{day.resting} funcionário(s)</td>
+                            <td className={day.covered ? "text-success" : "text-destructive"}>
+                              {day.covered
+                                ? "Coberto, inclusive intervalos"
+                                : `Sem funcionário: ${day.gaps.map(coverageGapLabel).join(", ")}`}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -985,9 +1083,8 @@ export function PlannerApp() {
                                   type="time"
                                   value={r[key]}
                                   onChange={(e) =>
-                                    update(
-                                      "rows",
-                                      rows.map((d) =>
+                                    updateRows((current) =>
+                                      current.map((d) =>
                                         d.day === r.day ? { ...d, [key]: e.target.value } : d,
                                       ),
                                     )
@@ -1002,9 +1099,8 @@ export function PlannerApp() {
                                 max="240"
                                 value={r.breakMinutes}
                                 onChange={(e) =>
-                                  update(
-                                    "rows",
-                                    rows.map((d) =>
+                                  updateRows((current) =>
+                                    current.map((d) =>
                                       d.day === r.day
                                         ? { ...d, breakMinutes: Number(e.target.value) }
                                         : d,
@@ -1019,9 +1115,8 @@ export function PlannerApp() {
                               label="Trabalho em feriado nesta simulação"
                               checked={r.holiday}
                               onChange={(v) =>
-                                update(
-                                  "rows",
-                                  rows.map((d) => (d.day === r.day ? { ...d, holiday: v } : d)),
+                                updateRows((current) =>
+                                  current.map((d) => (d.day === r.day ? { ...d, holiday: v } : d)),
                                 )
                               }
                             />

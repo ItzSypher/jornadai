@@ -1,4 +1,5 @@
 import { type Planner, type ScheduleRow } from "./model";
+import { businessWindow } from "./business";
 export const toMinutes = (value: string) => {
   const [h = 0, m = 0] = value.split(":").map(Number);
   return h * 60 + m;
@@ -48,21 +49,62 @@ export function shift(row: ScheduleRow) {
   };
 }
 export function generateSchedule(p: Planner): ScheduleRow[] {
-  const target = Math.round(p.hours * 60),
-    base = Math.floor(target / 5),
-    extra = target % 5;
-  let index = 0;
+  const closed = (day: number) => !p.businessDays.includes(day);
+  if (p.hourDistribution === "custom" && p.rows.length === 7)
+    return p.rows.map((row) => ({ ...row, off: closed(row.day) || p.restDays.includes(row.day) }));
+
+  const workingDays = Array.from({ length: 7 }, (_, day) => day).filter(
+    (day) => !closed(day) && !p.restDays.includes(day),
+  );
+  const capacities = new Map<number, number>();
+  for (const day of workingDays) {
+    const { open, close } = businessWindow(p, day);
+    capacities.set(day, Math.max(0, close - open - p.breakMinutes));
+  }
+
+  // Fill shorter business days first and divide the remaining contract equally.
+  const allocations = new Map<number, number>(workingDays.map((day) => [day, 0]));
+  let remaining = Math.round(p.hours * 60);
+  let openDays = [...workingDays];
+  while (remaining > 0 && openDays.length) {
+    const share = Math.floor(remaining / openDays.length);
+    let extra = remaining % openDays.length;
+    let distributed = 0;
+    const nextOpen: number[] = [];
+    for (const day of openDays) {
+      const current = allocations.get(day) ?? 0;
+      const room = Math.max(0, (capacities.get(day) ?? 0) - current);
+      const addition = Math.min(room, share + (extra > 0 ? 1 : 0));
+      if (extra > 0) extra--;
+      allocations.set(day, current + addition);
+      distributed += addition;
+      if (addition < share + 1 && room > addition) nextOpen.push(day);
+      else if ((capacities.get(day) ?? 0) > current + addition) nextOpen.push(day);
+    }
+    if (!distributed) break;
+    remaining -= distributed;
+    openDays = nextOpen;
+  }
+
   return Array.from({ length: 7 }, (_, day) => {
-    const off = p.restDays.includes(day);
-    const minutes = base + (index < extra ? 1 : 0);
-    if (!off) index++;
+    const off = closed(day) || p.restDays.includes(day);
+    const { open, close } = businessWindow(p, day);
+    const worked = off ? 0 : (allocations.get(day) ?? 0);
+    const span = worked + (off ? 0 : p.breakMinutes);
+    const preferred = toMinutes(p.start);
+    const start = off ? open : Math.max(open, Math.min(preferred, close - span));
+    const proposedBreak = toMinutes(p.breakStart);
+    const breakStart =
+      !off && p.breakMinutes > 0 && proposedBreak >= start && proposedBreak + p.breakMinutes <= start + span
+        ? proposedBreak
+        : start + Math.floor(worked / 2);
     return {
       day,
       off,
-      start: p.start,
-      end: clock(toMinutes(p.start) + minutes + p.breakMinutes),
-      breakStart: p.breakStart,
-      breakMinutes: p.breakMinutes,
+      start: clock(start),
+      end: clock(start + span),
+      breakStart: clock(breakStart),
+      breakMinutes: off ? 0 : p.breakMinutes,
       holiday: false,
     };
   });

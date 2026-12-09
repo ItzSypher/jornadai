@@ -9,7 +9,7 @@ import {
   rosterCoverage,
   rosterNames,
 } from "./roster";
-import { calculate, calculateCycleRest, generateSchedule } from "./calculator";
+import { calculate, calculateCycleRest, generateSchedule, shift } from "./calculator";
 import { checkCompliance } from "./compliance";
 
 describe("Equipe e contratos", () => {
@@ -59,7 +59,7 @@ describe("Distribuição individual das folgas", () => {
       expect(calculate(schedule.rows, p.hours).workingDays).toBe(5);
       expect(calculate(schedule.rows, p.hours).total).toBe(2640);
     }
-    expect(rosterCoverage(roster, p.businessDays).every((day) => day.working >= 1)).toBe(true);
+    expect(rosterCoverage(roster, p).every((day) => day.working >= 1)).toBe(true);
   });
   it("não deixa os dois funcionários de folga no mesmo dia útil", () => {
     const p: typeof initialPlanner = {
@@ -73,7 +73,7 @@ describe("Distribuição individual das folgas", () => {
     p.rows = generateSchedule(p);
     const roster = generateRoster(p);
     expect(roster[0]?.restDays).not.toEqual(roster[1]?.restDays);
-    expect(rosterCoverage(roster, p.businessDays).every((day) => day.working >= 1)).toBe(true);
+    expect(rosterCoverage(roster, p).every((day) => day.working >= 1)).toBe(true);
   });
   it("mantém as duas folgas fora do expediente quando só há cinco dias de funcionamento", () => {
     const p = {
@@ -97,7 +97,7 @@ describe("Distribuição individual das folgas", () => {
       rows: generateSchedule(initialPlanner),
     };
     expect(
-      checkCompliance(p).warnings.some((text) => text.includes("Cobertura sem funcionário")),
+      checkCompliance(p).risks.some((text) => text.includes("Cobertura sem funcionário")),
     ).toBe(true);
   });
 });
@@ -129,7 +129,7 @@ describe("Rodízio semanal", () => {
         expect(calculate(schedule.rows, 40).total).toBe(2400);
         expect(calculate(schedule.rows, 40).workingDays).toBe(5);
       }
-      expect(rosterCoverage(week, planner.businessDays).every((day) => day.working >= 1)).toBe(
+      expect(rosterCoverage(week, planner).every((day) => day.working >= 1)).toBe(
         true,
       );
     }
@@ -142,7 +142,7 @@ describe("Rodízio semanal", () => {
     });
     expect(cycle).toHaveLength(2);
     for (const week of cycle)
-      expect(rosterCoverage(week, [0, 1, 2, 3, 4, 5, 6]).every((day) => day.working >= 1)).toBe(
+      expect(rosterCoverage(week, { ...planner, businessDays: [0, 1, 2, 3, 4, 5, 6] }).every((day) => day.working >= 1)).toBe(
         true,
       );
   });
@@ -168,5 +168,57 @@ describe("Rodízio semanal", () => {
     expect(
       checkCompliance(p).risks.some((risk) => risk.includes("mais de seis dias consecutivos")),
     ).toBe(true);
+  });
+});
+
+describe("Cobertura de todo o expediente", () => {
+  it("escalona duas pessoas para abertura e fechamento sem lacunas nem pausas descobertas", () => {
+    const p = {
+      ...initialPlanner,
+      hours: 40,
+      employees: "2",
+      employeeNames: ["Ana", "Bruno"],
+      businessDays: [0, 1, 2, 3, 4],
+      restDays: [5, 6],
+    };
+    const roster = generateRoster(p);
+    expect(roster[0]?.rows[0]).toMatchObject({ start: "08:00", end: "17:00" });
+    expect(roster[1]?.rows[0]).toMatchObject({ start: "09:00", end: "18:00" });
+    for (const day of rosterCoverage(roster, p)) {
+      expect(day.covered).toBe(true);
+      expect(day.gaps).toEqual([]);
+    }
+    expect(roster.every((schedule) => calculate(schedule.rows, 40).total === 2400)).toBe(true);
+  });
+  it("aponta as faixas sem funcionário quando uma pessoa não cobre dez horas e o intervalo", () => {
+    const p = { ...initialPlanner, hours: 40, businessDays: [0, 1, 2, 3, 4] };
+    const coverage = rosterCoverage(generateRoster(p), p);
+    expect(coverage[0]?.covered).toBe(false);
+    expect(coverage[0]?.gaps).toEqual([
+      { start: 720, end: 780 },
+      { start: 1020, end: 1080 },
+    ]);
+    expect(checkCompliance(p).risks.some((risk) => risk.includes("12:00–13:00"))).toBe(true);
+  });
+  it("mantém sábado reduzido e 40 horas por pessoa durante o rodízio", () => {
+    const p = {
+      ...initialPlanner,
+      hours: 40,
+      breakMinutes: 0,
+      employees: "3",
+      employeeNames: ["Ana", "Bruno", "Caio"],
+      businessDays: [0, 1, 2, 3, 4, 5],
+      dailyBusiness: initialPlanner.dailyBusiness.map((day) =>
+        day.day === 5 ? { ...day, open: "08:00", close: "12:00" } : day,
+      ),
+    };
+    for (const week of generateRosterCycle(p)) {
+      for (const schedule of week) {
+        expect(calculate(schedule.rows, 40).total).toBe(2400);
+        const saturday = schedule.rows[5];
+        if (saturday && !saturday.off) expect(shift(saturday).worked).toBe(240);
+      }
+      expect(rosterCoverage(week, p).every((day) => day.covered)).toBe(true);
+    }
   });
 });
