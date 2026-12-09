@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, LockKeyhole, ShieldCheck, MessageCircle } from "lucide-react";
+import { ArrowUpRight, ShieldCheck, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 export function BrandName() {
   return (
@@ -28,12 +28,6 @@ export function Header() {
         <div className="flex items-center gap-7">
           <Button asChild variant="ghost" className="desktop-label text-ink-foreground">
             <Link to="/planejador">Usar a ferramenta</Link>
-          </Button>
-          <Button asChild variant="ghost" className="text-ink-foreground">
-            <Link to="/admin">
-              <LockKeyhole />
-              <span className="desktop-label">Administração</span>
-            </Link>
           </Button>
         </div>
       </div>

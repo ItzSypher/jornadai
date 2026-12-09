@@ -27,7 +27,7 @@ import { initialPlanner, days, shortDays, type Planner, type ScheduleRow } from 
 import { generateSchedule, calculate, duration, shift } from "@/lib/journey/calculator";
 import { checkCompliance, legalSources, disclaimer } from "@/lib/journey/compliance";
 import { checkTrial, publicParameters, publicRules, saveSimulation } from "@/lib/journey/functions";
-import { normalizeEmail, trialAllows, trialMessage } from "@/lib/journey/trial";
+import { normalizeCnpj, normalizeEmail, trialAllows, trialMessage } from "@/lib/journey/trial";
 import { createReport } from "@/lib/journey/report";
 import { deliverFile } from "@/lib/download";
 import { operatingModes, businessLabel } from "@/lib/journey/business";
@@ -101,16 +101,18 @@ export function PlannerApp() {
   /** Advisory early check; the server repeats it before issuing the report. */
   async function verifyTrial(rawEmail: string) {
     const email = normalizeEmail(rawEmail);
+    const cnpj = normalizeCnpj(p.cnpj);
+    const identity = `${email}:${cnpj}`;
     if (!/^\S+@\S+\.\S+$/.test(email)) {
       setTrialNotice("");
       return true;
     }
-    let notice = trialChecks.current.get(email);
+    let notice = trialChecks.current.get(identity);
     if (notice === undefined) {
       try {
-        const { status } = await check({ data: { email } });
+        const { status } = await check({ data: { email, cnpj } });
         notice = trialAllows(status) ? "" : trialMessage(status);
-        trialChecks.current.set(email, notice);
+        trialChecks.current.set(identity, notice);
       } catch {
         notice = "";
       }
@@ -137,6 +139,7 @@ export function PlannerApp() {
     queryFn: () => publicParameters(),
     staleTime: 60000,
     refetchInterval: 60000,
+    retry: 2,
   });
   const ruleQuery = useQuery({
     queryKey: ["public-rules"],
@@ -272,6 +275,10 @@ export function PlannerApp() {
   }
   async function report(e: React.FormEvent) {
     e.preventDefault();
+    if (normalizeCnpj(p.cnpj).length !== 14) {
+      setError("Informe o CNPJ da empresa com 14 dígitos na primeira etapa.");
+      return;
+    }
     if (!(await verifyTrial(lead.email))) return;
     setBusy(true);
     setError("");
@@ -320,6 +327,11 @@ export function PlannerApp() {
               </p>
             </div>
             <div className="panel-body">
+              {parameters.isError && (
+                <Button className="mb-4 h-11 w-full" onClick={() => void parameters.refetch()} disabled={parameters.isFetching}>
+                  {parameters.isFetching ? "Verificando acesso…" : "Tentar abrir novamente"}
+                </Button>
+              )}
               <Button asChild className="h-11 w-full">
                 <a
                   href={wallaceContactUrl("Olá, Wallace Moura! Gostaria de consultar a liberação do acesso ao JORNADAI.")}
@@ -443,6 +455,11 @@ export function PlannerApp() {
                 <>
                   <div className="fields">
                     {text("company", "Nome da empresa", "Ex.: Nome da sua empresa", "text", true)}
+                    <Field label="CNPJ">
+                      <input inputMode="numeric" placeholder="00.000.000/0000-00" maxLength={18} value={p.cnpj}
+                        onChange={(e) => { setTrialNotice(""); update("cnpj", e.target.value); }}
+                        onBlur={() => void verifyTrial(p.email)} />
+                    </Field>
                     {text("activity", "Atividade", "Ex.: Comércio varejista", "text", true)}
                     <Field label="Turno de funcionamento" full>
                       <select value={p.operatingMode} onChange={(e) => {
@@ -536,7 +553,7 @@ export function PlannerApp() {
                     <Info size={16} className="mt-0.5 shrink-0" />
                     <p>
                       Essas informações personalizam seu relatório. Você pode avançar sem preencher
-                      os dados da empresa.
+                      os dados da empresa. Para emitir o PDF, informe o CNPJ: o teste grátis é único por e-mail ou CNPJ.
                     </p>
                   </div>
                 </>

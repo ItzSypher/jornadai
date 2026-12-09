@@ -96,7 +96,6 @@ function LandingHeader() {
         <nav className="landing-nav-links" aria-label="Nesta página">
           <a href="#como-funciona">Como funciona</a>
           <a href="#relatorio">Relatório</a>
-          <Link to="/admin">Administração</Link>
         </nav>
         <Button asChild className="landing-action landing-nav-action">
           <Link to="/planejador">Planejar minha escala <ArrowRight /></Link>
@@ -236,7 +235,6 @@ function Presentation() {
             <p>Contabilidade · Assessoria Empresarial · Gestão · Consultoria Trabalhista</p>
           </div>
           <div className="landing-footer-links">
-            <Link to="/admin">Administração <ArrowUpRight /></Link>
             <a href="https://moura.app.br" target="_blank" rel="noreferrer">moura.app.br <ArrowUpRight /></a>
             <a href={wallaceContactUrl("Olá, Wallace Moura! Gostaria de saber mais sobre o JORNADAI.")} target="_blank" rel="noreferrer">
               Falar com Wallace Moura <ArrowUpRight />

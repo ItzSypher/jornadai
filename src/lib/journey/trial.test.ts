@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { normalizeEmail, trialAllows, trialMessage, trialStatus } from "./trial";
+import { normalizeCnpj, normalizeEmail, trialAllows, trialMessage, trialStatus } from "./trial";
 
 describe("Teste grátis por e-mail", () => {
+  it("impede outro e-mail de reutilizar um CNPJ que já emitiu", () => {
+    expect(trialStatus(null, 0, 1)).toBe("used");
+    expect(trialStatus(null, 0, 0)).toBe("available");
+  });
+  it("preserva a decisão do Wallace mesmo quando o CNPJ já emitiu", () => {
+    expect(trialStatus("released", 0, 3)).toBe("released");
+    expect(trialStatus("blocked", 0, 0)).toBe("blocked");
+  });
+  it("identifica o mesmo CNPJ com e sem pontuação", () => {
+    expect(normalizeCnpj("12.345.678/0001-90")).toBe("12345678000190");
+  });
   it("permite a primeira emissão de um e-mail novo", () => {
     expect(trialStatus(null, 0)).toBe("available");
     expect(trialAllows("available")).toBe(true);

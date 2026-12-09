@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Header, Footer, Field } from "@/components/journey/shared";
 import { adminData, adminMutate } from "@/lib/journey/functions";
 import { plannerSchema } from "@/lib/journey/model";
-import { normalizeEmail, trialStatus, type TrialStatus } from "@/lib/journey/trial";
+import { normalizeCnpj, normalizeEmail, trialStatus, type TrialStatus } from "@/lib/journey/trial";
 import { downloadReport } from "@/lib/journey/report";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
@@ -205,19 +205,25 @@ function Admin() {
   );
   const overrides = new Map((data.data?.access ?? []).map((row) => [row.email, row.status]));
   const issued = new Map<string, number>();
+  const companyIssued = new Map<string, number>();
+  for (const r of data.data?.simulations ?? []) {
+    const cnpj = normalizeCnpj(r.cnpj);
+    if (r.report_generated && cnpj.length === 14)
+      companyIssued.set(cnpj, (companyIssued.get(cnpj) ?? 0) + 1);
+  }
   for (const r of data.data?.simulations ?? [])
     if (r.report_generated)
       issued.set(normalizeEmail(r.email), (issued.get(normalizeEmail(r.email)) ?? 0) + 1);
-  const accessOf = (email: string): TrialStatus =>
-    trialStatus(overrides.get(normalizeEmail(email)), issued.get(normalizeEmail(email)) ?? 0);
+  const accessOf = (email: string, cnpj = ""): TrialStatus =>
+    trialStatus(overrides.get(normalizeEmail(email)), issued.get(normalizeEmail(email)) ?? 0, companyIssued.get(normalizeCnpj(cnpj)) ?? 0);
   const accessLabel: Record<TrialStatus, string> = {
     available: "Teste grátis disponível",
     used: "Teste grátis usado · sem acesso",
     released: "Liberado por você",
     blocked: "Bloqueado por você",
   };
-  const accessControls = (email: string) => {
-    const status = accessOf(email);
+  const accessControls = (email: string, cnpj = "") => {
+    const status = accessOf(email, cnpj);
     return (
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span
@@ -527,7 +533,7 @@ function Admin() {
                                       </Button>
                                     </div>
                                   )}
-                                  {tab === "Contatos" && accessControls(r.email)}
+                                  {tab === "Contatos" && accessControls(r.email, r.cnpj)}
                                 </td>
                                 <td>{new Date(r.created_at).toLocaleDateString("pt-BR")}</td>
                                 <td>

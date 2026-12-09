@@ -1,4 +1,5 @@
 # Planejador Moura
+- [x] Retirar atalhos administrativos das telas públicas e ampliar teste único para CNPJ; 66 testes e navegação até o resultado aprovados. Acesso restabelecido confirmado pelo usuário; recuperação após falha temporária verificada.
 - [x] Respeitar dias e horários personalizados de funcionamento, distribuir turnos sem lacunas e detalhar horas individuais no PDF; sábado reduzido, três funcionários, 60 testes e PDF real verificados.
 - [x] Corrigir o mapa do site com páginas públicas e referência nas regras dos buscadores; XML com / e /planejador, exclusão da administração e resposta HTTP 200 verificados, 54 testes aprovados.
 - [x] Retirar o prazo de 48 horas e permitir bloqueio/liberação manual no painel; acesso público e controle conferidos.
@@ -28,4 +29,4 @@
 - [x] Incluir turno de funcionamento, expediente integral e 24 horas.
 - [x] Disponibilizar download do PDF pronto e contato Moura Tecnologia.
 - [x] Criar página de apresentação com acesso à ferramenta e verificar os fluxos.
-- [x] Teste grátis único por e-mail: aviso “Você já fez um teste gratuito” ao informar o e-mail, bloqueio no servidor e liberação/bloqueio por e-mail no painel (contagem só pelo e-mail, confirmada pelo proprietário). Aviso, bloqueio e liberação conferidos no formulário e no painel; 52 testes aprovados.
+- [x] Teste grátis único por e-mail: aviso “Você já fez um teste gratuito” ao informar o e-mail, bloqueio no servidor e liberação/bloqueio por e-mail no painel (ampliado posteriormente para e-mail ou CNPJ). Aviso, bloqueio e liberação conferidos no formulário e no painel; 52 testes aprovados.

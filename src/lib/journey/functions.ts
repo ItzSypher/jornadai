@@ -7,10 +7,10 @@ import { generateRoster, rosterCoverage } from "./roster";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { publicAccessEnabled } from "./campaign";
 import { isProtectedSuperAdmin } from "./permissions";
-import { normalizeEmail, trialAllows, trialMessage } from "./trial";
+import { normalizeCnpj, normalizeEmail, trialAllows, trialMessage } from "./trial";
 import { lookupTrial } from "./trial.server";
 const leadSchema = z.object({
-  planner: plannerSchema,
+  planner: plannerSchema.refine((p) => normalizeCnpj(p.cnpj).length === 14, "Informe o CNPJ da empresa com 14 dígitos."),
   name: z.string().min(2).max(120),
   company: z.string().min(2).max(160),
   email: z.string().email().max(160),
@@ -37,7 +37,7 @@ export const saveSimulation = createServerFn({ method: "POST" })
       .single();
     if (!settings || !publicAccessEnabled(settings))
       throw new Error("O acesso está temporariamente bloqueado pela administração. Fale com Wallace Moura.");
-    const trial = await lookupTrial(data.email);
+    const trial = await lookupTrial(data.email, data.planner.cnpj);
     if (!trialAllows(trial)) throw new Error(trialMessage(trial));
     const { data: rules, error: rulesError } = await supabaseAdmin.from("labor_rules").select("*");
     if (rulesError) throw new Error("Não foi possível conferir as regras cadastradas.");
@@ -71,8 +71,8 @@ export const saveSimulation = createServerFn({ method: "POST" })
     return { ...row, result };
   });
 export const checkTrial = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ email: z.string().email().max(160) }))
-  .handler(async ({ data }) => ({ status: await lookupTrial(data.email) }));
+  .inputValidator(z.object({ email: z.string().email().max(160), cnpj: z.string().max(20).default("") }))
+  .handler(async ({ data }) => ({ status: await lookupTrial(data.email, data.cnpj) }));
 export const publicParameters = createServerFn({ method: "GET" }).handler(async () => {
   // Keep the complete settings row admin-only; expose only the fields the public planner needs.
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
